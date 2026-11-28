@@ -18,7 +18,8 @@ npm install
 npm run migrate && npm run seed
 npm run dev                    # web   → http://localhost:3000
 npm run worker                 # scheduler + queue (separate terminal)
-npm test                       # 170+ unit/integration tests (needs a Postgres, see docs/DEPLOYMENT.md)
+npm test                       # 199 unit/integration tests (needs a Postgres, see docs/DEPLOYMENT.md)
+npm run live-check             # real connectors vs real services (needs network)
 ```
 
 ## Documentation

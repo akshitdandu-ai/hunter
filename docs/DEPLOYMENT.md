@@ -78,7 +78,8 @@ Set `RESEND_API_KEY` (+ `EMAIL_FROM` on a verified domain — without one Resend
 2. Sign in; the header shows **Worker running** within ~1 minute of the worker starting (otherwise a banner says scheduled collection is not active).
 3. Settings → Sources: add a company with a careers URL (Companies → Add), then **Run now** on its ATS source. The card should turn **Active** — *this is your live test of that connector*. A source that fails shows its real error.
 4. Settings → Notifications → **Send test email**.
-5. Optional: `npm run seed:demo` loads clearly-labelled fictional data to explore the UI; remove it in Settings → Data.
+5. Optional: `npm run live-check` from the worker host (add `NODE_USE_ENV_PROXY=1` behind an HTTP proxy) runs the real connectors against the real services and prints what came back — a quick check that your egress works.
+6. Optional: `npm run seed:demo` loads clearly-labelled fictional data to explore the UI; remove it in Settings → Data.
 
 ## Local development
 

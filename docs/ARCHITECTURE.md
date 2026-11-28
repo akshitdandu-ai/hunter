@@ -100,7 +100,7 @@ Safety properties (each has a test): a failing target never aborts a run; a run 
 | `outreach.ts` (OutreachService) | Draft generation with guardrails; manual approve / "sent by me" bookkeeping. **No send path exists** |
 | `crm.ts` | Pipeline records, stages, events, overview |
 | `search.ts` (SearchService) | Global full-text + trigram search across seven entity types |
-| `notification.ts` (NotificationService) | Digest building/rendering, email providers (Resend, SMTP), notification log |
+| `notification.ts` (NotificationService) | Digest building/rendering, email providers (Resend, SMTP), notification log, **instant alerts + in-app inbox** |
 | `scheduler.ts` + `queue.ts` (SchedulerService) | Schedules, timezone-correct digest timing, queue, handlers, status |
 | `source-registry.ts` (SourceRegistry) | Per-source config + honest status derivation |
 | `ai.ts` (AIService) | Cache → provider → validate → ground → fallback; logging; budget |
@@ -112,7 +112,7 @@ Implemented in `src/server/scoring/` (pure functions, unit-tested). Weights are 
 
 | Component | Default | What it measures |
 |---|---|---|
-| Role relevance | 30 | Title tier (T1/T2/T3) 6 · seniority 6 · strategic ownership 6 · GTM/commercial/growth scope 6 · market/business building 3 · founder-facing 3. Seniority is **judged from the description**, not only the title (years required, ownership, reporting line). For proactive opportunities there is no role: this component is the *inferred need*, **capped by evidence level** (explicit hiring intent 90%, strong inferred 70%, speculative 45%), reduced if a GTM leader is already visible |
+| Role relevance | 30 | **Function gate first**: clearly non-commercial functions (legal, engineering, design, HR …) are excluded as "outside GTM scope" regardless of seniority; unclear titles are judged on the description. Then: title tier (T1/T2/T3) 6 · seniority 6 · strategic ownership 6 · GTM/commercial/growth scope 6 · market/business building 3 · founder-facing 3. Seniority is **judged from the description**, not only the title (years required, ownership, reporting line). For proactive opportunities there is no role: this component is the *inferred need*, **capped by evidence level** (explicit hiring intent 90%, strong inferred 70%, speculative 45%), reduced if a GTM leader is already visible |
 | Company fit | 25 | Industry 6 · stage 5 · product relevance 4 · credibility (investors/funding) 4 · traction 3 · stability 3. **Missing data is neutral and lowers confidence; it is never invented** |
 | Signal strength | 20 | Best signal counts fully, second 50%, rest 25%; each is `base points × strength × confidence`. Same announcement from several outlets = one signal |
 | Timing | 15 | Exponential decay per signal type (job 10-day half-life, funding 45, growth 21, leadership 30, hiring signals 14) |

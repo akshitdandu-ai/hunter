@@ -28,7 +28,7 @@ flowchart TB
 
 | Brief module / component | File(s) | Status |
 |---|---|---|
-| AppShell, Sidebar, Topbar | `components/shell/{AppShell,Sidebar,Topbar}.tsx` | ✅ (UI suite) |
+| AppShell, Sidebar, Topbar, NotificationBell | `components/shell/{AppShell,Sidebar,Topbar,NotificationBell}.tsx` | ✅ (UI suite) |
 | GlobalSearch | `components/shell/GlobalSearch.tsx` + `services/search.ts` | ✅ API tested; UI suite |
 | Radar Dashboard | `app/(app)/radar/page.tsx` + `services/radar.ts` | ✅ |
 | Companies | `app/(app)/companies/{page,[id]/page}.tsx`, `components/company/*` | ✅ (UI suite renders list + detail; forms/CSV tested through the API) |
@@ -70,13 +70,14 @@ All ✅ with integration tests (see `docs/ARCHITECTURE.md` for each responsibili
 
 | Connector | File | Kind | Status |
 |---|---|---|---|
-| Greenhouse, Lever, Ashby, Workable, SmartRecruiters | `ats.ts` | targeted (per company) | ✅ fixture-tested; 🟡 not verified live |
+| Greenhouse, Lever, Ashby, SmartRecruiters | `ats.ts` | targeted (per company) | ✅ fixture-tested **and verified live** |
+| Workable | `ats.ts` | targeted | ✅ fixture-tested; 🟡 live: HTTP 429 from the build sandbox, not verified |
 | Company career pages (+ATS auto-detection, JSON-LD) | `careers.ts` | targeted | ✅ fixture-tested; 🟡 not verified live |
-| News RSS, Funding RSS | `feeds.ts` | feed | ✅ fixture-tested; 🟡 default URLs unverified live |
+| News RSS, Funding RSS | `feeds.ts` | feed | ✅ fixture-tested **and verified live** |
 | Company blogs/press (feed autodiscovery) | `feeds.ts` | targeted | ✅ fixture-tested; 🟡 not verified live |
 | LinkedIn manual capture | `linkedin.ts` | manual | ✅ works with no credentials |
 | LinkedIn public search index (Brave) | `linkedin.ts` | targeted, needs `BRAVE_SEARCH_API_KEY` | 🟡 fixture-tested, needs credentials |
-| YC directory (community mirror) | `discovery.ts` | feed (discovery) | ✅ fixture-tested; 🟡 unofficial, not verified live |
+| YC directory (community mirror) | `discovery.ts` | feed (discovery) | ✅ fixture-tested **and verified live** (unofficial mirror) |
 | LinkedIn API/Jobs, Wellfound, Naukri, Instahyre, YC Work-at-a-Startup | `restricted.ts` | restricted | ✅ registered; cannot be enabled or run |
 | Podcasts, events, investor portfolios, other accelerators, licensed DBs | — | — | ⬜ |
 | Shared HTTP client (rate limit, backoff, `Retry-After`, robots.txt) | `http.ts`, `robots.ts` | infra | ✅ |
@@ -127,7 +128,7 @@ sequenceDiagram
     end
   end
 ```
-Schedules: jobs · activity · news/funding · discovery · recalc · digest · maintenance. ✅ (queue, scheduler, handlers, DST-safe digest timing tested). The worker process itself is smoke-tested (boot, migrate, tick, consume, heartbeat) but not covered by an automated test.
+Schedules: jobs · activity · news/funding · discovery · recalc · digest · maintenance. ✅ (queue, scheduler, handlers, DST-safe digest timing tested). The worker process itself is covered by an automated test that spawns it for real (boot, migrate, heartbeat, `/health`, tick, consume, SIGTERM exit 0).
 
 ## 8. Notification workflows
 
@@ -141,7 +142,7 @@ flowchart LR
   P -- none --> SK[(notification: skipped + reason)]
   P -- resend/smtp --> SEND[send] --> NL[(notifications: sent / failed + provider error)]
 ```
-✅ tested incl. caps (≤ 15, best item per company, never padded), min score, alert types, HTML escaping, Resend request shape and failure recording against a local mock server (live Resend/SMTP untested). In-app alerts and instant (non-digest) alerts: ⬜.
+✅ tested incl. caps (≤ 15, best item per company, never padded), min score, alert types, HTML escaping, Resend request shape and failure recording against a local mock server (live Resend/SMTP untested). **Instant alerts** (in-app bell, optional email; once per opportunity, ≥ alert score, role first seen ≤ 7 days, tracked companies only) ✅ tested.
 
 ## 9. Dependencies between components
 
