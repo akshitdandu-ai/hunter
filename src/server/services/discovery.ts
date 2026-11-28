@@ -2,12 +2,14 @@ import { sql, type Sql } from '../db';
 import { discoverySuggestionSchema } from '../ai/schemas';
 import { createLogger } from '../lib/logger';
 import { domainOf } from '../lib/text';
-import { addFunding, createCompany, enrichCompany, findExistingCompany } from './company';
+import { addFunding, createCompany, findExistingCompany } from './company';
 import { runAi, BatchBudget } from './ai';
 import { refreshCompany, computeCompanyScores } from './opportunity';
+import { enqueue } from './queue';
 import { getSettings } from './settings';
 
 const log = createLogger('discovery');
+void log;
 
 export interface Lead {
   name: string; website?: string | null; description?: string | null; location?: string | null; stageHint?: string | null; sectors?: string[];
@@ -79,8 +81,9 @@ export async function decideCompany(id: string, decision: Decision, db: Sql = sq
   const r = await db`update companies set tracking_status = ${status} where id = ${id} and tracking_status = 'pending_review' returning id, website`;
   if (!r.length) return null;
   if (decision !== 'reject') {
-    // Approved companies start being monitored: refresh scores now, enrich from their site in the background of the same call (best effort).
-    try { if (r[0].website) await enrichCompany(id, db); } catch (e) { log.warn('enrich on approve failed', { error: e instanceof Error ? e.message : e }); }
+    // Approved companies start being monitored. Website enrichment involves third-party fetches (retries, robots.txt), so it runs as a
+    // queued job (worker or "Process queue now") instead of making the approve click wait. Scores are refreshed immediately from what we know.
+    if (r[0].website) await enqueue('enrich', { companyId: id }, { dedupeKey: `enrich:${id}`, maxAttempts: 2 }, db);
     await refreshCompany(id, {}, db);
   }
   return { id, status };

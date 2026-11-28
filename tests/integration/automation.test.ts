@@ -249,6 +249,16 @@ describe('maintenance, export and deletion', () => {
     expect(r.rawPruned).toBe(1);
   });
 
+  it('closes ingestion runs left "running" by a killed worker', async () => {
+    await db`insert into ingestion_runs (source_key, status, started_at) values ('greenhouse', 'running', now() - interval '3 hours'), ('lever', 'running', now())`;
+    const r = await runMaintenance();
+    expect(r.interrupted).toBe(1);
+    const rows = await db`select source_key, status, error_message from ingestion_runs order by source_key`;
+    expect(rows[0]).toMatchObject({ source_key: 'greenhouse', status: 'failed' });
+    expect(rows[0].error_message).toMatch(/interrupted/);
+    expect(rows[1].status).toBe('running'); // a recent run is left alone
+  });
+
   it('exports all user data as JSON and deletes on request while keeping settings', async () => {
     const c = await addTracked('Exp Co');
     await addGoodJob(c, 'Head of Growth', 'e1');

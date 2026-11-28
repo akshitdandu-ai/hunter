@@ -89,7 +89,7 @@ async function main() {
   });
 
   console.log('\nNavigation & pages');
-  for (const [label, path, marker] of [['Companies', '/companies', 'Northwind Signals'], ['Jobs', '/jobs', 'Head of Growth'], ['Activity', '/activity', 'Series A'], ['People', '/people', 'Demo Founder'], ['Outreach', '/outreach', 'Pipeline'], ['Discover', '/discover', 'Pending Pixel'], ['Settings', '/settings', 'Profile']] as const) {
+  for (const [label, path, marker] of [['Companies', '/companies', 'Northwind Signals'], ['Jobs', '/jobs', 'Head of Growth'], ['Activity', '/activity', 'raises $9 million'], ['People', '/people', 'Demo Founder'], ['Outreach', '/outreach', 'Pipeline'], ['Discover', '/discover', 'Pending Pixel'], ['Settings', '/settings', 'Profile']] as const) {
     await test(`${label} page renders real data/state`, async () => { await page.goto(`${BASE}${path}`); await page.waitForSelector(`text=${marker}`, { timeout: 15000 }); await page.screenshot({ path: `${OUT}/${label.toLowerCase()}.png` }); });
   }
   await test('jobs: junior roles are hidden by default and shown (with reason) when asked', async () => {
@@ -134,10 +134,10 @@ async function main() {
   await test('accessibility basics: every button and input has an accessible name', async () => {
     for (const path of ['/radar', '/companies', '/jobs', '/settings']) {
       await page.goto(`${BASE}${path}`); await page.waitForLoadState('networkidle');
-      const bad = await page.evaluate(() => {
-        const name = (el: Element) => (el.getAttribute('aria-label') || el.textContent || '').trim() || (el as HTMLInputElement).placeholder || (el.id && document.querySelector(`label[for="${el.id}"]`)?.textContent) || el.closest('label')?.textContent || el.getAttribute('title') || '';
-        return [...document.querySelectorAll('button, input:not([type=hidden]), select, textarea')].filter((e) => !name(e).trim()).map((e) => e.outerHTML.slice(0, 90));
-      });
+      const bad = await page.evaluate(`(() => {
+        const name = (el) => (el.getAttribute('aria-label') || el.textContent || '').trim() || el.placeholder || (el.id && document.querySelector('label[for="' + el.id + '"]') && document.querySelector('label[for="' + el.id + '"]').textContent) || (el.closest('label') && el.closest('label').textContent) || el.getAttribute('title') || '';
+        return [...document.querySelectorAll('button, input:not([type=hidden]), select, textarea')].filter((e) => !String(name(e)).trim()).map((e) => e.outerHTML.slice(0, 90));
+      })()`) as string[];
       ok(bad.length === 0, `${path}: unnamed controls: ${bad.slice(0, 2).join(' | ')}`);
     }
   });

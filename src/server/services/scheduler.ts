@@ -4,10 +4,11 @@ import { ACTIVITY_CONNECTORS, DISCOVERY_CONNECTORS, JOB_CONNECTORS, NEWS_CONNECT
 import { analyzePending, runIngestion } from '../ingestion/pipeline';
 import { runAiDiscovery } from './discovery';
 import { generateAndSendDigest } from './notification';
-import { refreshAll } from './opportunity';
+import { refreshAll, refreshCompany } from './opportunity';
 import { claimNext, complete, enqueue, fail, recoverStale, queueStats, type QueueJob } from './queue';
 import { getSettings, getSettingRow, putSettingRow } from './settings';
 import { runMaintenance } from './maintenance';
+import { enrichCompany } from './company';
 import { BatchBudget } from './ai';
 import type { AllSettings, NotificationSettings } from '../settings-schema';
 
@@ -141,6 +142,11 @@ export const HANDLERS: Record<string, (payload: Record<string, any>, db: Sql) =>
   },
   async digest(_p, db) { const r = await generateAndSendDigest({}, db); return { skipped: r.skipped, sent: r.notification?.status ?? null }; },
   async maintenance(_p, db) { return runMaintenance(db); },
+  async enrich(p, db) {
+    const r = await enrichCompany(p.companyId, db);
+    await refreshCompany(p.companyId, {}, db);
+    return r;
+  },
 };
 
 export async function processOne(workerId: string, db: Sql = sql()): Promise<{ id: number; queue: string; ok: boolean; result?: unknown; error?: string } | null> {

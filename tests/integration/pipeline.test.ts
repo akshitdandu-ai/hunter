@@ -232,6 +232,21 @@ describe('news → activities → signals → discovery', () => {
     expect((await db`select count(*)::int as n from companies`)[0].n).toBe(1);
   });
 
+  it('approving is instant: website enrichment is queued (not awaited) and scores refresh immediately', async () => {
+    const { id } = await createCompany({ name: 'Queued Co', website: 'https://queued.example', description: 'B2B SaaS analytics for D2C brands', tracking_status: 'pending_review', data_origin: 'discovered' });
+    const t0 = Date.now();
+    const r = await decideCompany(id, 'approve');
+    expect(Date.now() - t0).toBeLessThan(3000);
+    expect(r?.status).toBe('tracking');
+    const jobs = await db`select queue, payload from job_queue where status = 'queued'`;
+    expect(jobs).toEqual([{ queue: 'enrich', payload: { companyId: id } }]);
+    expect((await db`select fit_score from companies where id = ${id}`)[0].fit_score).not.toBeNull();
+    // the queued job runs without throwing even when the site cannot be fetched (network is blocked in tests) and reports why
+    const { processOne } = await import('@/server/services/scheduler');
+    const out = await processOne('t');
+    expect(out).toMatchObject({ queue: 'enrich', ok: true });
+  });
+
   it('ignores generic news that is about nobody we track (no noise rows in the feed)', async () => {
     await updateSourceConfig('news_rss', { config: { feeds: [{ url: 'https://news.test/feed' }], maxAgeDays: 30 } });
     const route: Route = (u) => (u === 'https://news.test/feed' ? { text: rss([{ title: 'Ten tips for better meetings', link: 'https://news.test/tips' }]) } : undefined);

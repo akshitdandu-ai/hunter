@@ -4,6 +4,8 @@ import { createLogger } from '../lib/logger';
 const log = createLogger('maintenance');
 
 export async function runMaintenance(db: Sql = sql()) {
+  // A worker killed mid-run leaves its ingestion_runs row at 'running' forever; close those out honestly.
+  const interrupted = (await db`update ingestion_runs set status = 'failed', finished_at = now(), error_message = 'interrupted (worker stopped before the run finished)' where status = 'running' and started_at < now() - interval '1 hour'`).count;
   const rawPruned = (await db`delete from raw_records where fetched_at < now() - interval '45 days'`).count;
   const logsPruned = (await db`delete from ingestion_logs where at < now() - interval '30 days'`).count;
   const runsPruned = (await db`delete from ingestion_runs where started_at < now() - interval '90 days'`).count;
@@ -12,8 +14,8 @@ export async function runMaintenance(db: Sql = sql()) {
   const staleJobs = (await db`update jobs set status = 'stale' where status = 'open' and last_seen_at < now() - interval '10 days'`).count;
   await db`update opportunities set score = 0, band = 'low' where job_id in (select id from jobs where status = 'stale')`;
   const notNew = (await db`update activities set is_new = false where is_new and collected_at < now() - interval '3 days'`).count;
-  log.info('maintenance done', { rawPruned, logsPruned, runsPruned, queuePruned, staleJobs, notNew });
-  return { rawPruned, logsPruned, runsPruned, queuePruned, staleJobs, notNew };
+  log.info('maintenance done', { interrupted, rawPruned, logsPruned, runsPruned, queuePruned, staleJobs, notNew });
+  return { interrupted, rawPruned, logsPruned, runsPruned, queuePruned, staleJobs, notNew };
 }
 
 const EXPORT_TABLES = ['app_settings', 'categories', 'company_lists', 'companies', 'company_category_links', 'company_list_members', 'company_funding', 'company_sources', 'contacts', 'source_configs', 'activities', 'activity_sightings',

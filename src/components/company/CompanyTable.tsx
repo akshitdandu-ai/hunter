@@ -11,7 +11,7 @@ const TH = 'whitespace-nowrap px-3 py-2 text-left text-[11px] font-medium upperc
 /** Dense table view. Scrolls horizontally inside its own container on narrow screens. */
 export function CompanyTable({ companies, lists, onChanged }: { companies: Row[]; lists: Row[]; onChanged: () => void }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-line bg-surface">
+    <div className="relative overflow-x-auto rounded-lg border border-line bg-surface">
       <table className="w-full min-w-[920px] border-collapse text-[13px]">
         <caption className="sr-only">Companies</caption>
         <thead className="border-b border-line bg-surface-2/60">
