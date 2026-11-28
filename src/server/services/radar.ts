@@ -29,12 +29,12 @@ export async function radarData(db: Sql = sql()) {
        order by o.score desc limit 8`,
   ]);
   const [hiringSignals, recentlyFunded, growth, attention, followUps] = await Promise.all([
-    db`select distinct on (s.company_id) s.id, s.signal_type, s.summary, s.occurred_at, s.source_url, s.evidence_level, s.confidence, c.id as company_id, c.name as company_name, c.stage, c.fit_score
+    db`select distinct on (s.company_id) s.id, s.signal_type, s.signal_group, s.polarity, s.summary, s.evidence_quote, s.origin, s.occurred_at, s.source_url, s.evidence_level, s.confidence, c.id as company_id, c.name as company_name, c.stage, c.fit_score
        from signals s join companies c on c.id = s.company_id where not s.dismissed and s.polarity = 'positive' and s.signal_group in ('hiring','founder') and s.origin <> 'job' and s.occurred_at >= now() - interval '21 days'
          and c.tracking_status in ('watchlist','tracking','priority') order by s.company_id, s.strength * s.confidence desc`,
     db`select c.id, c.name, c.stage, c.hq_city, c.fit_score, f.round, f.amount_text, f.announced_on, f.investors, f.source_url, f.verified
        from company_funding f join companies c on c.id = f.company_id where c.tracking_status in ('watchlist','tracking','priority') and f.announced_on >= current_date - 120 order by f.announced_on desc limit 8`,
-    db`select distinct on (s.company_id) s.id, s.signal_type, s.summary, s.occurred_at, s.source_url, c.id as company_id, c.name as company_name, c.stage, c.fit_score
+    db`select distinct on (s.company_id) s.id, s.signal_type, s.signal_group, s.polarity, s.summary, s.evidence_quote, s.origin, s.confidence, s.occurred_at, s.source_url, c.id as company_id, c.name as company_name, c.stage, c.fit_score
        from signals s join companies c on c.id = s.company_id where not s.dismissed and s.polarity = 'positive' and s.signal_group in ('growth','leadership') and s.occurred_at >= now() - interval '30 days'
          and c.tracking_status in ('watchlist','tracking','priority') order by s.company_id, s.strength * s.confidence desc`,
     db`select distinct on (c.id) c.id as company_id, c.name as company_name, c.stability_score, s.signal_type, s.summary, s.confidence, s.occurred_at, s.source_url
