@@ -7,6 +7,7 @@ import { CompanyIndex } from '../ingestion/entity-match';
 import { canonicalUrl, shortHash, titleFingerprint, truncate } from '../lib/text';
 import { createLogger } from '../lib/logger';
 import { addFunding } from './company';
+import { extractContactsFromActivity, extractPeopleHeuristic, upsertContact } from './people';
 import { addDiscoveredCompany } from './discovery';
 import { BatchBudget, runAi } from './ai';
 import { getSettings } from './settings';
@@ -122,6 +123,11 @@ export async function analyzeActivity(id: string, opts: { batch?: BatchBudget; i
       await addFunding(companyId, { round: out.funding.round, amount_text: out.funding.amount_text, amount_usd: out.funding.amount_usd, investors: out.funding.investors, lead_investor: out.funding.lead_investor, announced_on: occurred.toISOString().slice(0, 10), source_url: a.url, activity_id: id, verified: ['news', 'funding', 'press_release', 'blog', 'manual', 'linkedin_post', 'founder_post'].includes(a.source_type), confidence: top?.confidence ?? 0.6 }, db);
     }
     await db`update companies set last_activity_at = greatest(coalesce(last_activity_at, ${occurred}), ${occurred}) where id = ${companyId}`;
+    // People named with a title in the source (appointments etc.); never invented.
+    const people = out.people.length ? out.people : extractPeopleHeuristic(text);
+    if (people.length) await extractContactsFromActivity(companyId, id, a.url, people, db);
+    // A post authored by someone the user flagged as a founder/leader is itself evidence they are relevant.
+    if (a.author && a.source_type === 'founder_post') await upsertContact({ company_id: companyId, name: a.author, role_category: 'founder', source_url: a.url, source_type: 'linkedin_post', provenance: 'manual', why_relevant: 'Marked as a founder/leader by you when capturing their post.' }, db);
   }
   log.debug('analyzed activity', { id, source, signals: count });
   return { signals: count, companyId, discoveredCompanyId: discovered, source };
