@@ -27,6 +27,20 @@ function countHits(text: string, kws: string[]): number {
   return n;
 }
 
+// Function of the role, judged from the TITLE first. A senior title in the wrong function (Legal Manager, Security Engineer…) is not a target.
+const GTM_TITLE = /\b(gtm|go[- ]to[- ]market|growth|commercial|revenue|sales|business (development|lead|head|unit|strategy|partner\w*|category)|partnerships?|alliances?|strateg(y|ic)|marketing|markets?|expansion|category|vertical|chief of staff|founder'?s? office|general manager|country (manager|head)|regional (manager|head)|enterprise|channel|demand generation|account (management|director)|monetization|pricing)\b/i;
+const NON_GTM_TITLE = /\b(legal|counsel|compliance|risk|audit|security|infosec|engineer(ing)?|developer|architect|devops|sre|qa|sdet|data (scientist|engineer|analyst)|machine learning|designer|design|ux|ui|product (manager|owner|lead)|program manager|people|hr|human resources|talent|recruit\w*|payroll|finance|financial|fp&a|accountant|accounts?|tax|treasury|procurement|admin\w*|facilit\w+|office manager|support|helpdesk|network|infra\w*|database|researcher|scientist|clinical|copywriter|copy|video|editor|builder)\b/i;
+
+export function titleDomain(title: string, tier: 1 | 2 | 3 | null): { domain: 'gtm' | 'adjacent' | 'other'; word: string | null } {
+  const t = norm(title);
+  const non = NON_GTM_TITLE.exec(t);
+  if (tier) return { domain: 'gtm', word: null };
+  const gtm = GTM_TITLE.test(t);
+  if (gtm && !non) return { domain: 'gtm', word: null };
+  if (non && !gtm) return { domain: 'other', word: non[1] };
+  return { domain: 'adjacent', word: non?.[1] ?? null };
+}
+
 export function extractMinYears(text: string): number | null {
   const m = [...text.toLowerCase().matchAll(/(\d{1,2})\s*(?:\+|\s*(?:-|–|to)\s*\d{1,2})?\s*(?:years|yrs|year)\b/g)];
   if (!m.length) return null;
@@ -114,6 +128,12 @@ export function assessRoleHeuristic(input: RoleInput, targeting: Targeting, _pro
     if (admin >= 2 && cues.ownership < 0.5) { excluded = true; exclusionReason = "Founder's Office role that reads as administrative/coordination."; }
   }
 
+  // ── function gate: a clearly non-commercial function is out of scope however senior it is ──
+  const dom = titleDomain(input.title, tier);
+  let domain = dom.domain;
+  if (!excluded && domain === 'other') { excluded = true; exclusionReason = `Outside GTM / commercial / growth scope (a ${dom.word} role).`; }
+  else if (!excluded && domain === 'adjacent' && hasDescription && cues.gtm < 0.3) { domain = 'other'; excluded = true; exclusionReason = 'Outside GTM scope — the description shows little commercial, growth or market responsibility.'; }
+
   if (tier) reasons.push(`Title matches a Tier ${tier} target ("${matched}").`);
   else if (!excluded) reasons.push('Title is not on the target list; judged on description and seniority.');
   if (cues.ownership >= 0.5) reasons.push('Description shows strategic ownership / decision rights.');
@@ -129,7 +149,7 @@ export function assessRoleHeuristic(input: RoleInput, targeting: Targeting, _pro
   const confidence = clamp((hasDescription ? 0.75 : 0.45) + (tier ? 0.1 : 0) + (minYears !== null ? 0.05 : 0), 0.2, 0.9);
 
   return {
-    source: 'heuristic', tier, matchedTitle: matched, seniority, excluded, exclusionReason, cues, minYears, hasDescription,
+    source: 'heuristic', tier, domain, matchedTitle: matched, seniority, excluded, exclusionReason, cues, minYears, hasDescription,
     confidence, reasons, concerns, skills: [...new Set(skills)],
   };
 }

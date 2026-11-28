@@ -11,7 +11,7 @@ export interface LocationInfo {
   bucket: string;
 }
 
-const FOREIGN = /\b(usa|u\.s\.|united states|us-remote|new york|san francisco|seattle|austin|boston|chicago|los angeles|canada|toronto|vancouver|london|united kingdom|uk\b|germany|berlin|france|paris|netherlands|amsterdam|spain|ireland|dublin|singapore|dubai|uae|abu dhabi|saudi|riyadh|australia|sydney|melbourne|philippines|manila|indonesia|jakarta|malaysia|vietnam|brazil|mexico|nigeria|kenya|egypt|emea|apac|latam|europe)\b/i;
+const FOREIGN = /\b(east coast|west coast|bay area|silicon valley|midwest|texas|california|florida|new jersey|virginia|nyc|usa|u\.s\.|united states|us-remote|new york|san francisco|seattle|austin|boston|chicago|los angeles|canada|toronto|vancouver|london|united kingdom|uk\b|germany|berlin|france|paris|netherlands|amsterdam|spain|ireland|dublin|singapore|dubai|uae|abu dhabi|saudi|riyadh|australia|sydney|melbourne|philippines|manila|indonesia|jakarta|malaysia|vietnam|brazil|mexico|nigeria|kenya|egypt|emea|apac|latam|europe)\b/i;
 
 export function parseLocation(raw: string | null | undefined, isRemote: boolean, targeting: Targeting, hqCountry?: string | null): LocationInfo {
   const text = (raw ?? '').toLowerCase();

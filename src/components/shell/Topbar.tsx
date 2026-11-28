@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Button, Dot } from '@/components/ui/primitives';
 import { api } from '@/lib/client/api';
 import { GlobalSearch } from './GlobalSearch';
+import { NotificationBell } from './NotificationBell';
 
 export function Topbar({ onMenu, workerAlive }: { onMenu: () => void; workerAlive?: boolean }) {
   const [dark, setDark] = useState(false);
@@ -25,6 +26,7 @@ export function Topbar({ onMenu, workerAlive }: { onMenu: () => void; workerAliv
             <Dot tone={workerAlive ? 'good' : 'warn'} />{workerAlive ? 'Worker running' : 'Worker offline'}
           </span>
         )}
+        <NotificationBell />
         <Button variant="ghost" size="sm" onClick={toggle} aria-label="Toggle theme">{dark ? <Sun className="size-4" /> : <Moon className="size-4" />}</Button>
         <Button variant="ghost" size="sm" onClick={logout} aria-label="Sign out"><LogOut className="size-4" /></Button>
       </div>

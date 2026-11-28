@@ -3,7 +3,7 @@ import { createLogger } from '../lib/logger';
 import { ACTIVITY_CONNECTORS, DISCOVERY_CONNECTORS, JOB_CONNECTORS, NEWS_CONNECTORS, getConnector } from '../connectors';
 import { analyzePending, runIngestion } from '../ingestion/pipeline';
 import { runAiDiscovery } from './discovery';
-import { generateAndSendDigest } from './notification';
+import { generateAndSendDigest, notifyNewOpportunities } from './notification';
 import { refreshAll, refreshCompany } from './opportunity';
 import { claimNext, complete, enqueue, fail, recoverStale, queueStats, type QueueJob } from './queue';
 import { getSettings, getSettingRow, putSettingRow } from './settings';
@@ -138,7 +138,8 @@ export const HANDLERS: Record<string, (payload: Record<string, any>, db: Sql) =>
   async recalc(_p, db) {
     const pending = await analyzePending({}, db);
     const r = await refreshAll({ batch: new BatchBudget(20) }, db);
-    return { ...pending, ...r };
+    const alerts = await notifyNewOpportunities(db);
+    return { ...pending, ...r, alerts };
   },
   async digest(_p, db) { const r = await generateAndSendDigest({}, db); return { skipped: r.skipped, sent: r.notification?.status ?? null }; },
   async maintenance(_p, db) { return runMaintenance(db); },

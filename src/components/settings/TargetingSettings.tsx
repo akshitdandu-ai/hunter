@@ -51,6 +51,10 @@ export function TargetingSettings({ settings, onSaved }: { settings: Targeting; 
         {TIERS.map((t) => <ChipListEditor key={t.key} label={t.label} hint={t.hint} value={d.roleTiers[t.key]} onChange={(v) => s.patch({ roleTiers: { ...d.roleTiers, [t.key]: v } })} />)}
       </SettingsBlock>
 
+      <SettingsBlock title="Company credibility" description="Part of the Company fit score: companies backed by investors you trust score higher on Credibility. Funding alone is never enough.">
+        <ChipListEditor label="Credible investors" value={d.credibleInvestors} onChange={(v) => s.patch({ credibleInvestors: v })} hint="Investor names (or fragments) that count toward a company's Credibility score. Matching is case-insensitive and by substring, so 'accel' matches 'Accel Partners'. This is your judgement call, not a ranking of investors." />
+      </SettingsBlock>
+
       <SettingsBlock title="Discovery" description="Used by AI-assisted and search-based discovery to propose companies for your review. Nothing found this way is tracked until you approve it.">
         <ChipListEditor label="Discovery queries" value={d.discoveryQueries} onChange={(v) => s.patch({ discoveryQueries: v })} hint="Phrases describing companies you would like to find." />
         <NumberInput label="Auto-add to watchlist above fit score" min={0} max={100} value={d.autoWatchlistAbove} onChange={(n) => s.patch({ autoWatchlistAbove: n })} error={s.err('autoWatchlistAbove')}

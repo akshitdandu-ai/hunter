@@ -4,16 +4,15 @@ import type { Profile, Targeting } from '../settings-schema';
 import type { FactorLine, SignalInput } from './types';
 import { ageDays, clamp } from '../lib/text';
 
-/** Investors treated as a credibility signal. This is an editable heuristic, not a claim about any company. */
-export const CREDIBLE_INVESTORS = [
-  'sequoia', 'peak xv', 'accel', 'elevation', 'lightspeed', 'matrix', 'z47', 'nexus', 'blume', 'stellaris', 'chiratae', 'kalaari',
-  'y combinator', 'yc', 'bessemer', 'andreessen', 'a16z', 'general catalyst', 'tiger global', 'insight partners', '3one4', 'info edge',
-  'prime venture', 'speciale invest', 'india quotient', 'antler', 'surge', 'together fund', 'endiya', 'venture catalysts', 'axilor',
-  'ideaspring', 'firstcheque', 'omnivore', 'bertelsmann', 'qualcomm ventures', 'google', 'microsoft', 'sixth sense', 'rtp global', 'avataar',
-  'rainmatter', 'inflexor', 'incubate fund', 'gradient', 'footprint', 'celesta', 'iron pillar', 'kae capital', 'mela ventures', 'jungle ventures',
-];
+import { DEFAULT_CREDIBLE_INVESTORS } from '../settings-schema';
 
-export const isCredibleInvestor = (name: string) => CREDIBLE_INVESTORS.some((i) => name.toLowerCase().includes(i));
+/** Kept for backward compatibility; the live list comes from settings (targeting.credibleInvestors). */
+export const CREDIBLE_INVESTORS = DEFAULT_CREDIBLE_INVESTORS;
+
+export const isCredibleInvestor = (name: string, list: string[] = DEFAULT_CREDIBLE_INVESTORS) => {
+  const n = name.toLowerCase();
+  return list.some((i) => i.trim() && n.includes(i.trim().toLowerCase()));
+};
 
 export interface CompanyFitInput {
   stage: Stage;
@@ -71,7 +70,7 @@ export function scoreCompanyFit(c: CompanyFitInput, targeting: Targeting, profil
 
   // Credibility (4)
   const investorNames = [...new Set([...c.investors, ...c.funding.flatMap((f) => f.investors)])];
-  const credible = investorNames.filter(isCredibleInvestor);
+  const credible = investorNames.filter((n) => isCredibleInvestor(n, targeting.credibleInvestors));
   const verifiedFunding = c.funding.some((f) => f.verified);
   if (credible.length) add('Credibility', 1, 4, `Backed by ${credible.slice(0, 3).join(', ')}${verifiedFunding ? '' : ' (not independently verified)'}`);
   else if (c.funding.length) add('Credibility', 0.6, 4, 'Funded; investors not on the credibility list');

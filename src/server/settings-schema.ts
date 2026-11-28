@@ -3,6 +3,15 @@ import { STAGES } from './domain';
 
 const strList = z.array(z.string().trim().min(1)).default([]);
 
+/** Investors treated as a credibility signal. Editable in Settings → Targeting; this is a heuristic, not a statement about any company. */
+export const DEFAULT_CREDIBLE_INVESTORS = [
+  'sequoia', 'peak xv', 'accel', 'elevation', 'lightspeed', 'matrix', 'z47', 'nexus', 'blume', 'stellaris', 'chiratae', 'kalaari',
+  'y combinator', 'yc', 'bessemer', 'andreessen', 'a16z', 'general catalyst', 'tiger global', 'insight partners', '3one4', 'info edge',
+  'prime venture', 'speciale invest', 'india quotient', 'antler', 'surge', 'together fund', 'endiya', 'venture catalysts', 'axilor',
+  'ideaspring', 'firstcheque', 'omnivore', 'bertelsmann', 'qualcomm ventures', 'google', 'microsoft', 'sixth sense', 'rtp global', 'avataar',
+  'rainmatter', 'inflexor', 'incubate fund', 'gradient', 'footprint', 'celesta', 'iron pillar', 'kae capital', 'mela ventures', 'jungle ventures',
+];
+
 export const profileSchema = z.object({
   name: z.string().default(''),
   headline: z.string().default('GTM / growth operator for early-stage B2B SaaS'),
@@ -83,6 +92,8 @@ export const targetingSchema = z.object({
   roleTiers: roleTiersSchema.default(roleTiersSchema.parse({})),
   /** Auto-promote discovered companies above this fit score to 'watchlist' (never to tracking). 0 = never. */
   autoWatchlistAbove: z.number().min(0).max(100).default(0),
+  /** Substrings matched (case-insensitively) against investor names for the Credibility part of company fit. */
+  credibleInvestors: strList.default(DEFAULT_CREDIBLE_INVESTORS),
   discoveryQueries: strList.default([
     'B2B SaaS India Series A', 'MarTech startup India funding', 'AI SaaS startup India raises', 'AdTech startup India raises',
     'quick commerce technology startup India', 'D2C enablement SaaS India', 'sales tech startup India raises', 'commerce enablement India startup raises',
@@ -126,6 +137,10 @@ export const notificationsSchema = z.object({
   maxItems: z.number().min(1).max(15).default(12),
   /** Skip sending when nothing clears the bar (never manufacture items). */
   skipIfEmpty: z.boolean().default(true),
+  /** Instant alerts: one in-app alert (and optionally an email) when an opportunity first reaches this score. */
+  instantAlerts: z.boolean().default(true),
+  instantMinScore: z.number().min(50).max(100).default(85),
+  instantEmail: z.boolean().default(false),
 });
 
 export const aiSchema = z.object({

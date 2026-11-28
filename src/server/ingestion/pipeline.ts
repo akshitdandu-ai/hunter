@@ -13,6 +13,7 @@ import { refreshCompany } from '../services/opportunity';
 import { BatchBudget } from '../services/ai';
 import { getSettings } from '../services/settings';
 import { ensureSourceConfigs } from '../services/source-registry';
+import { notifyNewOpportunities } from '../services/notification';
 import { hasEnv } from '../env';
 
 const base = createLogger('ingest');
@@ -204,6 +205,7 @@ export async function runIngestion(key: string, opts: { trigger?: 'schedule' | '
   for (const id of touched) {
     try { await refreshCompany(id, { batch }, db); refreshed++; } catch (e) { base.error('refreshCompany failed', { id, error: e instanceof Error ? e.message : String(e) }); }
   }
+  try { await notifyNewOpportunities(db); } catch (e) { base.error('instant alerts failed', { error: e instanceof Error ? e.message : String(e) }); }
   return { ...sum, analyzedActivities: aA, analyzedJobs: aJ, refreshedCompanies: refreshed };
 }
 

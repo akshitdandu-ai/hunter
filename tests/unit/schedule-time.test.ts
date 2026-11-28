@@ -58,3 +58,10 @@ describe('location parsing', () => {
     expect(parseLocation(null, false, t, 'United States').inTarget).toBe(false);
   });
 });
+
+describe('location parsing — US regions seen on live boards', () => {
+  const t = defaultSettings().targeting;
+  it('"East Coast" and similar are not treated as India via the HQ fallback', () => {
+    for (const l of ['East Coast', 'West Coast', 'Bay Area', 'NYC', 'Texas']) expect(parseLocation(l, false, t, 'India').inTarget, l).toBe(false);
+  });
+});

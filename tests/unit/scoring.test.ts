@@ -190,6 +190,22 @@ describe('company fit + stability', () => {
   });
 });
 
+describe('editable investor-credibility list', () => {
+  const withList = (list: string[], investor: string) => {
+    const t = { ...S.targeting, credibleInvestors: list };
+    return scoreCompanyFit(goodCompany({ investors: [investor], funding: [{ round: 'series_a', announcedOn: daysAgo(30), investors: [investor], verified: true }] }), t, S.profile, NOW);
+  };
+  it('defaults to a non-empty list and ships in the settings schema', () => { expect(S.targeting.credibleInvestors.length).toBeGreaterThan(20); expect(S.targeting.credibleInvestors).toContain('accel'); });
+  it('an investor you add counts; one you remove stops counting (case-insensitive substring match)', () => {
+    const cred = (r: ReturnType<typeof withList>) => r.factors.find((f) => f.label === 'Credibility')!;
+    expect(cred(withList(['accel'], 'Accel Partners')).ratio).toBe(1);
+    expect(cred(withList(['my angel syndicate'], 'My Angel Syndicate India')).ratio).toBe(1);
+    expect(cred(withList([], 'Accel Partners')).ratio).toBeLessThan(1);
+    expect(cred(withList(['accel'], 'Unknown Fund')).ratio).toBeLessThan(1);
+    expect(cred(withList([' ', ''], 'Anything')).ratio).toBeLessThan(1); // blank entries never match everything
+  });
+});
+
 describe('proactive evidence classification', () => {
   it('never claims hiring without evidence', () => {
     expect(classifyProactiveEvidence([], 120, NOW).level).toBeNull();
@@ -204,5 +220,37 @@ describe('proactive evidence classification', () => {
   it('ignores signals outside the window and low-confidence ones', () => {
     expect(classifyProactiveEvidence([sig('funding_series_a', { occurredAt: daysAgo(400) })], 120, NOW).level).toBeNull();
     expect(classifyProactiveEvidence([sig('product_launch', { confidence: 0.2 })], 120, NOW).level).toBeNull();
+  });
+});
+
+// Regression: REAL job titles from live boards (Razorpay, Zeta, Meesho, Atlan, Sarvam, CRED…) that scored 70+ before the function gate existed.
+describe('role function gate (real titles from live boards)', () => {
+  const a = (title: string, d = '') => assessRoleHeuristic({ title, description: d }, S.targeting, S.profile);
+  it('excludes senior-sounding roles in clearly non-GTM functions, with the reason', () => {
+    for (const t of ['Senior Manager Legal', 'Associate Director, Risk Management', 'Security Engineer III - Infra Security', 'Kirana Club : Product Manager II - Commerce', 'Product Manager', 'People Partner', 'Lead Communication Designer', 'AI Native Builder/Architect', 'Lead Copy', 'Vice President, Product and Solutions Engineering']) {
+      const r = a(t);
+      expect(r.excluded, t).toBe(true);
+      expect(r.exclusionReason, t).toMatch(/Outside GTM/);
+    }
+  });
+  it('keeps genuine commercial / growth / strategy roles', () => {
+    for (const t of ['GTM Strategy - Chanakya', 'issuance growth lead', 'business category lead – UPI + BBPS', 'Regional Manager, Enterprise Sales - Bank & Direct', 'Manager, Product Marketing', 'Head of Partnerships', 'Business Lead - Quick Commerce', 'Chief of Staff', 'Country Manager, India']) {
+      const r = a(t);
+      expect(r.excluded, `${t}: ${r.exclusionReason}`).toBe(false);
+      expect(r.domain, t).toBe('gtm');
+    }
+  });
+  it('an unclear title is judged on its description, not guessed', () => {
+    const weak = a('Operations Manager', `Run day-to-day facilities scheduling and vendor coordination for the office. ${'filler text about office logistics and supplies. '.repeat(5)}`);
+    expect(weak.excluded).toBe(true);
+    const strong = a('Operations Manager', `Own go-to-market operations and revenue pipeline for a new vertical; define pricing and expansion strategy and report to the founder. 6+ years. ${'x '.repeat(40)}`);
+    expect(strong.excluded).toBe(false);
+  });
+  it('a title with both signals (e.g. growth product manager) is adjacent and decided by the description', () => {
+    expect(a('Growth Product Manager').domain).toBe('adjacent');
+  });
+  it('an out-of-scope role can never score as a high-priority opportunity', () => {
+    const r = formal('Senior Manager Legal', GOOD_DESC);
+    expect(r.score).toBeLessThanOrEqual(40);
   });
 });

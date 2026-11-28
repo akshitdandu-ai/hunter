@@ -210,7 +210,7 @@ export async function syncJobSignals(companyId: string, db: Sql = sql()): Promis
   for (const j of jobs) {
     let a = j.analysis as RoleAssessment | null;
     if (!a) a = assessRoleHeuristic({ title: j.title, description: j.description }, s.targeting, s.profile);
-    if (!a.excluded && (a.tier || a.cues.gtm >= 0.4)) relevant.push({ ...j, a });
+    if (!a.excluded && (a.tier || a.domain === 'gtm')) relevant.push({ ...j, a });
   }
   const keepIds: string[] = [];
   for (const j of relevant) {

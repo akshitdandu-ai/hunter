@@ -630,8 +630,10 @@ erDiagram
 | `payload` | jsonb |  | `'{}'` |
 | `created_at` | timestamp with time zone |  | `now()` |
 | `sent_at` | timestamp with time zone | ✓ |  |
+| `read_at` | timestamp with time zone | ✓ |  |
+| `dedupe_key` | text | ✓ |  |
 
-**Indexes / uniqueness:** `notifications_created`
+**Indexes / uniqueness:** `notifications_created`, `notifications_dedupe_uq` (unique), `notifications_inbox`
 
 **Constraints:** `CHECK ((status = ANY (ARRAY['pending'::text, 'sent'::text, 'failed'::text, 'skipped'::text])))`; `CHECK ((kind = ANY (ARRAY['digest'::text, 'alert'::text, 'test'::text])))`; `CHECK ((channel = ANY (ARRAY['email'::text, 'in_app'::text])))`
 

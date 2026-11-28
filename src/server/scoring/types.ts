@@ -4,6 +4,8 @@ import type { Seniority, EvidenceLevel, Band } from '../domain';
 export interface RoleAssessment {
   source: 'heuristic' | 'ai';
   tier: 1 | 2 | 3 | null;
+  /** Is the role's FUNCTION commercial/growth (gtm), unclear (adjacent) or clearly something else (other: legal, engineering, design, HR …)? */
+  domain?: 'gtm' | 'adjacent' | 'other';
   matchedTitle: string | null;
   seniority: Seniority;
   excluded: boolean;

@@ -46,6 +46,12 @@ export function NotificationSettings({ settings, onSaved }: { settings: Notif; o
         </div>
       </Card>
 
+      <SettingsBlock title="Instant alerts" description="Between digests, get one alert the first time a tracked opportunity reaches your alert score. Each opportunity alerts once, and only roles first seen in the last 7 days alert (so turning this on never floods you with the backlog).">
+        <ToggleRow title="In-app alerts" description="Shows in the bell at the top of every page."><Switch checked={d.instantAlerts} onChange={(v) => s.patch({ instantAlerts: v })} label="In-app alerts" /></ToggleRow>
+        <NumberInput label="Alert at score" min={50} max={100} value={d.instantMinScore} onChange={(n) => s.patch({ instantMinScore: n })} error={s.err('instantMinScore')} hint="85 and above is 'High priority' or better. Lower it to be alerted more often." />
+        <ToggleRow title="Also email each alert" description="Sends a short email per alert using your configured provider. Off by default so your inbox stays quiet."><Switch checked={d.instantEmail} onChange={(v) => s.patch({ instantEmail: v })} label="Email each alert" /></ToggleRow>
+      </SettingsBlock>
+
       <SettingsBlock title="Daily digest" description="A short email of what cleared your bar. It never pads: if nothing qualifies it says so, or is not sent at all.">
         <ToggleRow title="Digest enabled" description="Turn the scheduled digest on or off."><Switch checked={d.digestEnabled} onChange={(v) => s.patch({ digestEnabled: v })} label="Digest enabled" /></ToggleRow>
         <div className="grid gap-3 sm:grid-cols-2">

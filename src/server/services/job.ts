@@ -62,11 +62,12 @@ export async function closeMissingJobs(companyId: string, sourceKey: string, see
 
 function mergeAiAssessment(base: RoleAssessment, ai: JobAnalysis): RoleAssessment {
   const juniorByAi = ai.is_junior_execution || ai.seniority === 'junior' || ai.seniority === 'intern';
-  const excluded = base.excluded && base.exclusionReason?.startsWith('Junior / execution title') ? true : juniorByAi;
+  const outOfScope = base.domain !== 'gtm' && ai.gtm_scope < 0.25;
+  const excluded = (base.excluded && base.exclusionReason?.startsWith('Junior / execution title')) || outOfScope ? true : juniorByAi;
   return {
     ...base, source: 'ai', seniority: ai.seniority === 'unknown' ? base.seniority : ai.seniority,
     excluded: excluded || base.excluded,
-    exclusionReason: base.excluded ? base.exclusionReason : juniorByAi ? 'Assessed as a junior / execution role from the description.' : null,
+    exclusionReason: base.excluded ? base.exclusionReason : outOfScope ? 'Outside GTM scope (assessed from the description).' : juniorByAi ? 'Assessed as a junior / execution role from the description.' : null,
     cues: { ownership: ai.ownership, gtm: ai.gtm_scope, building: ai.building, founderFacing: ai.founder_facing, junior: juniorByAi ? 1 : base.cues.junior },
     minYears: ai.min_years ?? base.minYears, confidence: Math.min(0.95, Math.max(ai.confidence, 0.3)),
     reasons: [ai.why_fits, ...base.reasons].filter(Boolean), concerns: [...new Set([...ai.concerns, ...base.concerns])], skills: ai.skills.length ? ai.skills : base.skills,

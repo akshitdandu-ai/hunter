@@ -78,6 +78,13 @@ async function main() {
     await page.screenshot({ path: `${OUT}/radar-drawer.png` });
     await page.keyboard.press('Escape');
   });
+  await test('notification bell is present, opens an honest inbox, and is keyboard accessible', async () => {
+    await page.goto(`${BASE}/radar`);
+    const bell = page.getByRole('button', { name: /^Alerts/ }); await bell.waitFor();
+    await bell.click(); await page.waitForSelector('[role=dialog][aria-label=Alerts]');
+    ok((await page.locator('[role=dialog][aria-label=Alerts]').innerText()).length > 20, 'empty inbox gave no explanation');
+    await page.keyboard.press('Escape'); await page.mouse.click(5, 5);
+  });
   await test('outreach drafts are generated from a real signal and are never auto-sent', async () => {
     await page.locator('[data-testid=opportunity-card] button:has-text("Review")').first().click();
     await page.getByRole('tab', { name: /^Outreach/ }).click();

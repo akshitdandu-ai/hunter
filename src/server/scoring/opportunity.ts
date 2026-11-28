@@ -155,7 +155,7 @@ export function scoreOpportunity(input: OpportunityInput): ScoreResult {
     if (a.seniority === 'junior' || a.seniority === 'intern') { adj('junior', 'Junior role', -35, a.exclusionReason ?? 'Below minimum level.'); setCap(35, 'Junior / below minimum level'); }
     if (a.excluded) { setCap(40, a.exclusionReason ?? 'Excluded role type'); adj('excluded', 'Excluded role type', -20, a.exclusionReason ?? 'Title is on the exclusion list.'); }
     else if (a.seniority === 'senior_ic' || a.seniority === 'ic') adj('below_level', 'Below minimum level', a.seniority === 'ic' ? -18 : -10, 'Individual-contributor scope below GTM-Manager level.');
-    if (!a.tier && a.hasDescription && a.cues.gtm < 0.2 && !a.excluded) adj('scope', 'Irrelevant role scope', -12, "Description doesn't show GTM, commercial or growth responsibility.");
+    if (!a.tier && a.domain !== 'gtm' && a.hasDescription && a.cues.gtm < 0.35 && !a.excluded) { setCap(60, 'Role scope is not clearly GTM'); adj('scope', 'Irrelevant role scope', -12, "Description doesn't show enough GTM, commercial or growth responsibility."); }
     const age = ageDays(job.postedAt ?? job.firstSeenAt, now);
     const stale = input.scoring.staleAfterDays;
     if (age > stale && job.status !== 'closed') adj('stale', 'Stale listing', -Math.min(15, ((age - stale) / 7) * 2), `Listing is ${Math.round(age)} days old (stale after ${stale}).`);

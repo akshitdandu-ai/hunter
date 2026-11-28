@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { db, useTestDb } from './setup';
 import { claimNext, complete, enqueue, fail, queueStats, recoverStale } from '@/server/services/queue';
 import { SCHEDULES, processOne, runBudgeted, schedulerStatus, tick, HANDLERS } from '@/server/services/scheduler';
-import { buildDigest, generateAndSendDigest, renderDigest, sendEmail } from '@/server/services/notification';
+import { buildDigest, generateAndSendDigest, inbox, markRead, notifyNewOpportunities, renderDigest, sendEmail } from '@/server/services/notification';
 import { updateSettings, invalidateSettingsCache } from '@/server/services/settings';
 import { createCompany } from '@/server/services/company';
 import { recordSignal } from '@/server/services/signal';
@@ -272,5 +272,72 @@ describe('maintenance, export and deletion', () => {
     expect((await db`select count(*)::int as n from companies`)[0].n).toBe(0);
     expect((await db`select count(*)::int as n from app_settings where key = 'profile'`)[0].n).toBe(1);
     expect((await db`select count(*)::int as n from categories`)[0].n).toBeGreaterThan(10);
+  });
+});
+
+
+describe('instant alerts + in-app inbox', () => {
+  let server: http.Server | undefined;
+  afterEach(() => { server?.close(); delete process.env.RESEND_API_KEY; delete process.env.RESEND_BASE_URL; invalidateSettingsCache(); });
+
+  it('alerts ONCE when a tracked opportunity reaches the alert score, with a link payload, and never duplicates', async () => {
+    const c = await addTracked('Alert Co');
+    await addGoodJob(c, 'Head of Growth', 'al1');
+    const [o] = await db`select id, score from opportunities`;
+    expect(o.score).toBeGreaterThanOrEqual(85);
+    expect(await notifyNewOpportunities()).toMatchObject({ created: 1 });
+    expect(await notifyNewOpportunities()).toMatchObject({ created: 0 });
+    const box = await inbox();
+    expect(box.unread).toBe(1);
+    expect(box.items[0].subject).toMatch(/Head of Growth at Alert Co/);
+    expect(box.items[0].payload).toMatchObject({ opportunityId: o.id, kind: 'formal_job' });
+    expect(await markRead([box.items[0].id])).toBe(1);
+    expect((await inbox()).unread).toBe(0);
+    expect(await notifyNewOpportunities()).toMatchObject({ created: 0 }); // reading does not re-arm it
+  });
+
+  it('respects the threshold, the enable switch, alert types, dismissal, and never alerts on old backlog', async () => {
+    const c = await addTracked('Alert Co');
+    const jid = await addGoodJob(c, 'Head of Growth', 'al2');
+    await updateSettings('notifications', { instantMinScore: 100 });
+    expect(await notifyNewOpportunities()).toMatchObject({ created: 0 });
+    await updateSettings('notifications', { instantMinScore: 85, instantAlerts: false });
+    expect(await notifyNewOpportunities()).toMatchObject({ created: 0 });
+    await updateSettings('notifications', { instantAlerts: true, alertTypes: ['proactive'] });
+    expect(await notifyNewOpportunities()).toMatchObject({ created: 0 }); // formal jobs excluded by alert types
+    await updateSettings('notifications', { alertTypes: ['jobs'] });
+    await db`update jobs set first_seen_at = now() - interval '30 days' where id = ${jid}`;
+    expect(await notifyNewOpportunities()).toMatchObject({ created: 0 }); // backlog guard
+    await db`update jobs set first_seen_at = now() where id = ${jid}`;
+    await db`update opportunities set status = 'dismissed'`;
+    expect(await notifyNewOpportunities()).toMatchObject({ created: 0 }); // dismissed
+    await db`update opportunities set status = 'new'`;
+    expect(await notifyNewOpportunities()).toMatchObject({ created: 1 });
+  });
+
+  it('does not alert for companies that are not actively tracked', async () => {
+    const c = await addTracked('Queued Co', { tracking_status: 'watchlist' });
+    await addGoodJob(c, 'Head of Growth', 'al3');
+    await db`update companies set tracking_status = 'archived' where id = ${c}`;
+    expect(await notifyNewOpportunities()).toMatchObject({ created: 0 });
+  });
+
+  it('optionally emails each alert through the provider (off by default)', async () => {
+    const seen: any[] = [];
+    server = http.createServer((req, res) => { let b = ''; req.on('data', (x) => (b += x)); req.on('end', () => { seen.push(JSON.parse(b)); res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"id":"em_1"}'); }); });
+    await new Promise<void>((r) => server!.listen(0, r));
+    process.env.RESEND_API_KEY = 're_test'; process.env.RESEND_BASE_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const c = await addTracked('Mail Co');
+    await addGoodJob(c, 'Head of Growth', 'al4');
+    await updateSettings('notifications', { emailTo: 'me@example.com', instantEmail: false });
+    expect(await notifyNewOpportunities()).toMatchObject({ created: 1, emailed: 0 });
+    expect(seen).toHaveLength(0);
+    const c2 = await addTracked('Mail Co Two');
+    await addGoodJob(c2, 'Head of Growth', 'al5');
+    await updateSettings('notifications', { emailTo: 'me@example.com', instantEmail: true });
+    expect(await notifyNewOpportunities()).toMatchObject({ created: 1, emailed: 1 });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ to: ['me@example.com'] });
+    expect(seen[0].subject).toMatch(/GTM Radar alert/);
   });
 });

@@ -18,7 +18,7 @@ import { addPipelineNote, createFromOpportunity, createPipelineRecord, deletePip
 import { globalSearch, SEARCH_TYPES, type SearchType } from '../services/search';
 import { describeSources, recentRuns, runLogs, updateSourceConfig } from '../services/source-registry';
 import { SCHEDULES, runBudgeted, runSchedule, schedulerStatus, setScheduleEnabled, type ScheduleKey } from '../services/scheduler';
-import { buildDigest, generateAndSendDigest, listNotifications, renderDigest, sendEmail } from '../services/notification';
+import { buildDigest, generateAndSendDigest, inbox, listNotifications, markRead, renderDigest, sendEmail } from '../services/notification';
 import { enqueue } from '../services/queue';
 import { exportAll, purge, type PurgeScope } from '../services/maintenance';
 import { radarData } from '../services/radar';
@@ -248,6 +248,8 @@ post('/scheduler/drain', async () => runBudgeted(25_000, 'manual'));
 get('/digest/preview', async () => { const content = await buildDigest(); return { content, rendered: renderDigest(content) }; });
 post('/digest/send', async () => { const r = await generateAndSendDigest({ force: true }); return { skipped: r.skipped, notification: r.notification, count: r.content?.count ?? 0 }; });
 get('/notifications', async () => listNotifications());
+get('/notifications/inbox', async (c) => inbox({ unreadOnly: bool(c.q.get('unread')), limit: num(c.q.get('limit'), 30) }));
+post('/notifications/read', async (c) => { const b = z.object({ ids: z.array(uuid).max(200).optional(), all: z.boolean().optional() }).parse(await c.json()); return { marked: await markRead(b.all ? 'all' : (b.ids ?? [])) }; });
 post('/notifications/test', async () => {
   const s = await getSettings();
   const r = renderDigest({ generatedAt: new Date().toISOString(), windowStart: '', windowEnd: '', minScore: s.notifications.minScore, empty: true, count: 0, actions: [], sections: { newJobs: [], hiringSignals: [], proactive: [], fundingGrowth: [] } });

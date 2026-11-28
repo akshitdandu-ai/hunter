@@ -232,6 +232,18 @@ describe('end-to-end with demo data (all clearly labelled)', () => {
     expect((await j(await call('GET', '/scheduler'))).worker.alive).toBe(false);
   });
 
+  it('notification inbox endpoints: list, unread count, mark read (validated)', async () => {
+    const co = await j(await call('POST', '/companies', { name: 'Acme Analytics', description: 'B2B SaaS analytics', stage: 'seed' }));
+    await db`insert into notifications (kind, channel, subject, status, dedupe_key, payload) values ('alert', 'in_app', '90 · Test alert', 'sent', 'opp:x', ${db.json({ opportunityId: null, companyId: co.id } as never)})`;
+    const box = await j(await call('GET', '/notifications/inbox'));
+    expect(box.unread).toBe(1);
+    expect(box.items[0].subject).toBe('90 · Test alert');
+    expect((await call('POST', '/notifications/read', { ids: ['not-a-uuid'] })).status).toBe(400);
+    expect((await j(await call('POST', '/notifications/read', { ids: [box.items[0].id] }))).marked).toBe(1);
+    expect((await j(await call('GET', '/notifications/inbox?unread=true'))).items).toHaveLength(0);
+    expect((await call('GET', '/notifications/inbox', undefined, {}, false)).status).toBe(401);
+  });
+
   it('manual LinkedIn capture endpoint feeds the same pipeline', async () => {
     const co = await j(await call('POST', '/companies', { name: 'Acme Analytics', description: 'B2B SaaS analytics', stage: 'seed' }));
     const r = await j(await call('POST', '/activities/capture', { url: 'https://www.linkedin.com/posts/jane_hiring-9', text: "We're hiring a Head of Growth at Acme Analytics to build the commercial team.", companyId: co.id, author: 'Jane', isLeader: true }));

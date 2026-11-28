@@ -152,3 +152,53 @@ export async function generateAndSendDigest(opts: { now?: Date; force?: boolean;
 }
 
 export const listNotifications = (limit = 30, db: Sql = sql()) => db`select id, kind, subject, to_address, status, provider, error, created_at, sent_at from notifications order by created_at desc limit ${limit}`;
+
+// ───────────────────────── instant alerts + in-app inbox ─────────────────────────
+
+/**
+ * Creates one in-app alert (and optionally one email) the first time an opportunity reaches `instantMinScore`.
+ * Guards: tracked companies only, not dismissed, the role must have been first seen within 7 days (so enabling alerts never floods you
+ * with the existing backlog), and `dedupe_key` guarantees an opportunity alerts exactly once.
+ */
+export async function notifyNewOpportunities(db: Sql = sql()): Promise<{ created: number; emailed: number }> {
+  const s = await getSettings();
+  const n = s.notifications;
+  if (!n.instantAlerts) return { created: 0, emailed: 0 };
+  const kinds = [...(n.alertTypes.includes('jobs') ? ['formal_job'] : []), ...(n.alertTypes.includes('proactive') ? ['proactive'] : [])];
+  if (!kinds.length) return { created: 0, emailed: 0 };
+  const rows = await db`select o.id, o.kind, o.title, o.score, o.band, o.why_interesting, o.suggested_action, o.evidence_level, c.id as company_id, c.name as company, j.title as job_title, j.url as job_url
+    from opportunities o join companies c on c.id = o.company_id left join jobs j on j.id = o.job_id
+    where o.score >= ${n.instantMinScore} and o.status = 'new' and o.kind = any(${kinds}) and c.tracking_status in ('watchlist','tracking','priority')
+      and (o.kind = 'proactive' or (j.status = 'open' and j.duplicate_of is null and j.first_seen_at >= now() - interval '7 days'))
+      and not exists (select 1 from notifications x where x.dedupe_key = 'opp:' || o.id::text)
+    order by o.score desc limit 20`;
+  let created = 0; let emailed = 0;
+  for (const o of rows) {
+    const what = o.kind === 'proactive' ? `Proactive opportunity at ${o.company}` : `${o.job_title ?? o.title} at ${o.company}`;
+    const subject = `${o.score} · ${what}`;
+    const text = `${o.why_interesting ?? ''}${o.suggested_action ? `\nNext: ${o.suggested_action}` : ''}`.trim();
+    const [row] = await db`insert into notifications (kind, channel, subject, body_text, status, provider, dedupe_key, payload, sent_at)
+      values ('alert', 'in_app', ${subject}, ${text}, 'sent', 'in_app', ${'opp:' + o.id}, ${db.json({ opportunityId: o.id, companyId: o.company_id, score: o.score, kind: o.kind, evidence: o.evidence_level } as never)}, now())
+      on conflict (dedupe_key) where dedupe_key is not null do nothing returning id`;
+    if (!row) continue;
+    created++;
+    if (n.instantEmail && n.emailTo) {
+      const r = renderDigest({ generatedAt: new Date().toISOString(), windowStart: '', windowEnd: '', minScore: n.instantMinScore, empty: false, count: 1, sections: { newJobs: [], hiringSignals: [], proactive: [], fundingGrowth: [] },
+        actions: [{ kind: o.kind === 'proactive' ? 'proactive' : 'job', company: o.company, companyId: o.company_id, opportunityId: o.id, title: o.job_title ?? o.title, why: o.why_interesting ?? '', signal: o.kind === 'proactive' ? 'Proactive' : 'Open role', signalDate: null, score: o.score, band: o.band, source: { label: 'source', url: o.job_url ?? null }, action: o.suggested_action ?? 'Review it.', evidence: EVIDENCE_TEXT[o.evidence_level] ?? null }] });
+      const res = await sendEmail({ to: n.emailTo, subject: `GTM Radar alert — ${subject}`, html: r.html, text: r.text, kind: 'alert', payload: { opportunityId: o.id } }, db);
+      if (res.status === 'sent') emailed++;
+    }
+  }
+  return { created, emailed };
+}
+
+export async function inbox(opts: { unreadOnly?: boolean; limit?: number } = {}, db: Sql = sql()) {
+  const rows = await db`select id, subject, body_text, payload, created_at, read_at from notifications where channel = 'in_app' ${opts.unreadOnly ? db`and read_at is null` : db``} order by created_at desc limit ${opts.limit ?? 30}`;
+  const [{ n }] = await db`select count(*)::int as n from notifications where channel = 'in_app' and read_at is null`;
+  return { items: rows, unread: n as number };
+}
+
+export async function markRead(ids: string[] | 'all', db: Sql = sql()) {
+  const r = ids === 'all' ? await db`update notifications set read_at = now() where channel = 'in_app' and read_at is null` : await db`update notifications set read_at = now() where channel = 'in_app' and read_at is null and id = any(${ids})`;
+  return r.count;
+}
