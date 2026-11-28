@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHttpClient, HttpError } from '@/server/connectors/http';
 import { parseRobots, robotsAllows } from '@/server/connectors/robots';
 import { ashby, detectAts, greenhouse, lever, smartrecruiters, workable } from '@/server/connectors/ats';
@@ -30,6 +30,8 @@ const mkCtx = (route: Route, targets: ConnectorTarget[], config: Record<string, 
 const T = (id: string, companyId = 'c1'): ConnectorTarget => ({ companyId, identifier: id, config: {} });
 
 describe('http client', () => {
+  beforeEach(() => { process.env.HTTP_BACKOFF_MS = '1000'; });
+  afterEach(() => { process.env.HTTP_BACKOFF_MS = '0'; });
   it('retries 5xx/429 with backoff then succeeds, and counts retries', async () => {
     let n = 0; const sleeps: number[] = [];
     const http = createHttpClient({ fetchImpl: (async () => (++n < 3 ? new Response('busy', { status: 503 }) : new Response('{"ok":true}'))) as typeof fetch, sleep: async (ms) => { sleeps.push(ms); }, minIntervalMs: 0 });

@@ -10,6 +10,14 @@ export let db: ReturnType<typeof createSql>;
 /** Registers hooks that give each test a clean, migrated database. */
 export function useTestDb() {
   beforeAll(async () => {
+    // Tests must never touch the real network: only loopback (local mock servers) is allowed; everything else fails fast.
+    const realFetch = (globalThis as { __realFetch?: typeof fetch }).__realFetch ?? globalThis.fetch;
+    (globalThis as { __realFetch?: typeof fetch }).__realFetch = realFetch;
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      const u = String(input instanceof Request ? input.url : input);
+      if (!/^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(u)) return Promise.reject(new Error(`network disabled in tests: ${u}`));
+      return realFetch(input, init);
+    }) as typeof fetch;
     process.env.DATABASE_URL = TEST_URL;
     process.env.AI_PROVIDER = 'heuristic';
     db = createSql(TEST_URL);

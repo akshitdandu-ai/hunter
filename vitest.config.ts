@@ -9,6 +9,6 @@ export default defineConfig({
     hookTimeout: 60000,
     // Integration tests share one Postgres database, so run files serially.
     fileParallelism: false,
-    env: { TEST_DATABASE_URL: process.env.TEST_DATABASE_URL ?? 'postgres://postgres@localhost:5433/gtm_radar_test' },
+    env: { HTTP_BACKOFF_MS: '0', TEST_DATABASE_URL: process.env.TEST_DATABASE_URL ?? 'postgres://postgres@localhost:5433/gtm_radar_test' },
   },
 });

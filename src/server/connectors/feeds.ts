@@ -61,7 +61,9 @@ function feedConnector(o: { key: string; name: string; description: string; feed
       const feeds = ((ctx.config.feeds as FeedConfig[] | undefined) ?? []).filter((f) => f?.url);
       const maxAge = Number(ctx.config.maxAgeDays ?? 14) * 86_400_000;
       const items: RawItem[] = []; const errors: FetchError[] = [];
+      const t0 = Date.now(); const budget = Number(ctx.config.maxRunMs ?? 240_000);
       for (const f of feeds) {
+        if (Date.now() - t0 > budget) { errors.push({ target: f.label ?? f.url, message: 'skipped: run time budget exhausted (earlier feeds were slow or failing)' }); continue; }
         try {
           const { text: xml } = await ctx.http.getText(f.url, { accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml' });
           for (const e of parseFeed(xml)) {

@@ -5,7 +5,9 @@ import { HttpError } from './http';
 /** Runs `fn` for every target; a failing target is recorded and never stops the others. */
 export async function forEachTarget(ctx: ConnectorContext, fn: (t: ConnectorTarget) => Promise<RawItem[]>): Promise<FetchResult> {
   const items: RawItem[] = []; const errors: FetchError[] = [];
+  const t0 = Date.now(); const budget = Number(ctx.config.maxRunMs ?? 600_000);
   for (const t of ctx.targets) {
+    if (Date.now() - t0 > budget) { errors.push({ target: t.identifier, message: 'skipped: run time budget exhausted' }); continue; }
     try { items.push(...(await fn(t))); }
     catch (e) {
       const status = e instanceof HttpError ? e.status : null;

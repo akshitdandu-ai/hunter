@@ -26,10 +26,12 @@ export interface HttpClient {
 export function createHttpClient(o: HttpOptions = {}): HttpClient {
   const f = o.fetchImpl ?? fetch;
   const ua = o.userAgent ?? env.userAgent;
-  const minInterval = o.minIntervalMs ?? 800;
+  // Per-host politeness delay. Skipped only under the test runner (where all traffic is mocked or blocked).
+  const minInterval = process.env.VITEST ? 0 : (o.minIntervalMs ?? 800);
   const retries = o.retries ?? 3;
   const timeout = o.timeoutMs ?? 20_000;
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const backoff = Number(process.env.HTTP_BACKOFF_MS ?? 1000); // base for exponential backoff (tests set 0)
   const maxBytes = o.maxBytes ?? 8_000_000;
   const lastAt = new Map<string, number>();
   const robotsCache = new Map<string, { at: number; rules: RobotsRules | null }>();
@@ -81,7 +83,7 @@ export function createHttpClient(o: HttpOptions = {}): HttpClient {
           lastErr = new HttpError(`HTTP ${res.status} from ${host}`, res.status, url, 'http');
           if (attempt < retries) {
             stats.retries++;
-            await sleep(Math.min(60_000, Number.isFinite(ra) && ra > 0 ? ra * 1000 : 1000 * 2 ** attempt + Math.random() * 300));
+            await sleep(Math.min(60_000, Number.isFinite(ra) && ra > 0 && backoff > 0 ? ra * 1000 : backoff * 2 ** attempt + Math.random() * backoff * 0.3));
             continue;
           }
           throw lastErr;
@@ -94,7 +96,7 @@ export function createHttpClient(o: HttpOptions = {}): HttpClient {
         if (e instanceof HttpError) { if (e.status !== null && e.status < 500 && e.status !== 429) throw e; lastErr = e; if (attempt >= retries) throw e; continue; }
         const timedOut = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
         lastErr = new HttpError(timedOut ? `timeout after ${timeout}ms` : `network error: ${e instanceof Error ? e.message : e}`, null, url, timedOut ? 'timeout' : 'network');
-        if (attempt < retries) { stats.retries++; await sleep(1000 * 2 ** attempt + Math.random() * 300); continue; }
+        if (attempt < retries) { stats.retries++; await sleep(backoff * 2 ** attempt + Math.random() * backoff * 0.3); continue; }
         throw lastErr;
       }
     }
