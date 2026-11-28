@@ -1,0 +1,20 @@
+# Render blueprint for the persistent worker. (Any host that keeps a Node/Docker process alive works: Railway, Fly.io, a VM…)
+# Deploy the WEB app on Vercel (see docs/DEPLOYMENT.md); give both the same DATABASE_URL.
+services:
+  - type: worker
+    name: gtm-radar-worker
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    autoDeploy: true
+    envVars:
+      - { key: DATABASE_URL, sync: false }
+      - { key: ANTHROPIC_API_KEY, sync: false }
+      - { key: GEMINI_API_KEY, sync: false }
+      - { key: AI_PROVIDER, sync: false }
+      - { key: RESEND_API_KEY, sync: false }
+      - { key: SMTP_URL, sync: false }
+      - { key: EMAIL_FROM, sync: false }
+      - { key: BRAVE_SEARCH_API_KEY, sync: false }
+      - { key: APP_URL, sync: false }
+      - { key: CRAWLER_USER_AGENT, sync: false }

@@ -40,8 +40,9 @@ export async function updatePipelineRecord(id: string, raw: z.infer<typeof pipel
   if (Object.keys(sets).length) await db`update pipeline_records set ${db(sets as never)} where id = ${id}`;
   if (p.stage && p.stage !== cur.stage) await db`insert into pipeline_events (pipeline_id, type, data) values (${id}, 'stage_change', ${db.json({ from: cur.stage, to: p.stage } as never)})`;
   if (p.interview_dates) await db`insert into pipeline_events (pipeline_id, type, data) values (${id}, 'interview', ${db.json({ dates: p.interview_dates } as never)})`;
-  if (p.next_follow_up_at !== undefined && p.next_follow_up_at !== cur.next_follow_up_at) await db`insert into pipeline_events (pipeline_id, type, data) values (${id}, 'follow_up', ${db.json({ at: p.next_follow_up_at } as never)})`;
-  if (p.outcome) await db`insert into pipeline_events (pipeline_id, type, data) values (${id}, 'outcome', ${db.json({ outcome: p.outcome } as never)})`;
+  const sameInstant = (a: unknown, b: unknown) => (a ? +new Date(a as string) : null) === (b ? +new Date(b as string) : null);
+  if (p.next_follow_up_at !== undefined && !sameInstant(p.next_follow_up_at, cur.next_follow_up_at)) await db`insert into pipeline_events (pipeline_id, type, data) values (${id}, 'follow_up', ${db.json({ at: p.next_follow_up_at } as never)})`;
+  if (p.outcome && p.outcome !== cur.outcome) await db`insert into pipeline_events (pipeline_id, type, data) values (${id}, 'outcome', ${db.json({ outcome: p.outcome } as never)})`;
   return (await db`select * from pipeline_records where id = ${id}`)[0];
 }
 
@@ -58,7 +59,7 @@ export async function listPipeline(db: Sql = sql()) {
 }
 
 export async function getPipelineRecord(id: string, db: Sql = sql()) {
-  const [p] = await db`select p.*, c.name as company_name from pipeline_records p join companies c on c.id = p.company_id where p.id = ${id}`;
+  const [p] = await db`select p.*, c.name as company_name, ct.name as contact_name, ct.title as contact_title from pipeline_records p join companies c on c.id = p.company_id left join contacts ct on ct.id = p.contact_id where p.id = ${id}`;
   if (!p) return null;
   const events = await db`select * from pipeline_events where pipeline_id = ${id} order by at desc, id desc`;
   const outreach = await db`select id, kind, status, left(body, 200) as preview, created_at from outreach_messages where pipeline_id = ${id} or (opportunity_id = ${p.opportunity_id} and ${p.opportunity_id}::uuid is not null) order by created_at desc`;

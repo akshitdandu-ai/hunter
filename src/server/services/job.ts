@@ -166,7 +166,7 @@ export async function getJob(id: string, db: Sql = sql()) {
 export async function setJobStatus(id: string, userStatus: string, db: Sql = sql()) {
   const [r] = await db`update jobs set user_status = ${userStatus} where id = ${id} returning id, user_status`;
   // Keep the linked opportunity in sync with the user's decision.
-  const oppStatus = userStatus === 'saved' ? 'saved' : userStatus === 'rejected' || userStatus === 'dismissed' ? 'dismissed' : userStatus === 'applied' || userStatus === 'contact_hiring_manager' ? 'contacted' : null;
+  const oppStatus = userStatus === 'new' ? 'new' : userStatus === 'saved' ? 'saved' : userStatus === 'rejected' || userStatus === 'dismissed' ? 'dismissed' : userStatus === 'applied' || userStatus === 'contact_hiring_manager' ? 'contacted' : null;
   if (oppStatus) await db`update opportunities set status = ${oppStatus} where job_id = ${id}`;
   return r ?? null;
 }

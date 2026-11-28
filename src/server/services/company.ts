@@ -186,7 +186,7 @@ export async function getCompany(id: string, db: Sql = sql()) {
     db`select * from contacts where company_id = ${id} order by is_leadership desc, name`,
     db`select id, title, url, source_key, source_type, published_at, category, ai_summary, signal_type, relevance_score, reviewed from activities where company_id = ${id} and duplicate_of is null order by published_at desc nulls last limit 25`,
     db`select * from signals where company_id = ${id} and not dismissed order by occurred_at desc limit 40`,
-    db`select id, title, location_raw, url, posted_at, score, seniority, role_tier, excluded, user_status, status from jobs where company_id = ${id} and duplicate_of is null order by status = 'open' desc, score desc nulls last limit 50`,
+    db`select id, title, location_raw, url, posted_at, score, seniority, role_tier, excluded, exclusion_reason, user_status, status from jobs where company_id = ${id} and duplicate_of is null order by status = 'open' desc, score desc nulls last limit 50`,
     db`select id, kind, title, score, band, evidence_level, status, confidence_level from opportunities where company_id = ${id} order by score desc`,
     db`select count(*)::int as n from outreach_messages where company_id = ${id}`,
   ]);

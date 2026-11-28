@@ -1,0 +1,92 @@
+# Deployment
+
+Three pieces: **Postgres** (Supabase or any Postgres), the **web app** (Vercel or any Node host), and the **worker** (a host that keeps a process alive). The web app and worker share one `DATABASE_URL`.
+
+> **Status:** deployment assets are written (`Dockerfile`, `render.yaml`, CI, this guide) and the production build, migrations and worker boot are verified locally. **It has not been deployed to a real environment** — that needs your database and accounts. Follow the checklist at the end to verify your own deployment.
+
+## 1. Database (Supabase)
+
+1. Create a Supabase project. Copy the connection strings from *Project Settings → Database*:
+   - **Worker** and migrations: the *direct* or *session pooler* string (port 5432).
+   - **Web app on Vercel (serverless)**: the *transaction pooler* string (port 6543). The driver is configured with `prepare: false` for pgbouncer.
+2. Apply the schema (once; the worker also does this automatically on start):
+   ```bash
+   DATABASE_URL='postgresql://…5432/postgres' npm run migrate
+   DATABASE_URL='…' npm run seed          # editable defaults only: categories, lists, source configs (no companies, no demo data)
+   ```
+3. RLS is already enabled on every table with no policies, so Supabase's public API exposes nothing; the app connects as the table owner.
+
+Any other Postgres 14+ with the `pg_trgm` and `pgcrypto` extensions works.
+
+## 2. Web app (Vercel)
+
+1. Import the repository in Vercel (framework: Next.js; the app is at the repo root).
+2. Set environment variables (Production):
+
+| Variable | Required | Notes |
+|---|---|---|
+| `DATABASE_URL` | yes | transaction-pooler string |
+| `APP_PASSWORD` | yes | your login password |
+| `SESSION_SECRET` | yes | ≥ 32 random chars: `openssl rand -base64 48` |
+| `APP_URL` | recommended | public URL (used for links in the digest) |
+| `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` | optional | enables AI analysis/outreach; otherwise rule-based |
+| `AI_PROVIDER`, `AI_MODEL_FAST`, `AI_MODEL_QUALITY`, `AI_PRICE_IN`, `AI_PRICE_OUT` | optional | see `.env.example` |
+| `RESEND_API_KEY` / `SMTP_URL`, `EMAIL_FROM` | optional | digest email |
+| `BRAVE_SEARCH_API_KEY` | optional | LinkedIn public-index source |
+| `CRON_SECRET` | only for the cron fallback | |
+
+   Never set `AUTH_DISABLED` in production (it is ignored there anyway).
+3. Deploy. Open the URL, sign in, and use **Settings → Notifications** to set your email.
+
+Manual source runs and the `/api/cron/tick` endpoint have `maxDuration = 60`; long-running collection belongs to the worker.
+
+## 3. Worker (persistent scheduling)
+
+The worker runs the scheduler tick (every 30 s), the queue consumers (retry with exponential backoff, dead-letter after 4 attempts), and writes a heartbeat so the UI can tell you honestly whether scheduled collection is running. Do **not** run it on serverless.
+
+**Render** — `render.yaml` is included: *New → Blueprint*, then fill the `sync: false` variables (at minimum `DATABASE_URL`, plus whatever AI/email keys you use on the web app, because analysis and the digest run in the worker). The worker applies pending migrations on boot.
+
+**Railway / Fly.io / VM** — build the `Dockerfile` (or `npm ci && npm run worker`) and run it with the same environment. Set `PORT` if the platform requires an HTTP health port; the worker answers `200` there.
+
+```bash
+docker build -t gtm-radar-worker . && docker run --env-file .env.local gtm-radar-worker
+```
+
+**No worker available?** Enable `.github/workflows/cron-tick.yml` (set repo variable `ENABLE_CRON_TICK=true`, secrets `APP_URL` and `CRON_SECRET`). GitHub then calls `POST /api/cron/tick` every 30 minutes; each call runs one scheduler pass and drains due jobs for ~45 s. This cannot complete long ingestion runs and GitHub's cron is best-effort — treat it as a fallback.
+
+### Schedules (all configurable in Settings → Automation)
+
+| Schedule | Default | Does |
+|---|---|---|
+| Job monitoring | 5 h | Greenhouse/Lever/Ashby/Workable/SmartRecruiters/career pages |
+| Company activity | 8 h | Company blogs, LinkedIn public-index search |
+| Funding & news | 24 h | News + funding RSS |
+| Discovery | 24 h | YC directory + AI-assisted suggestions → review queue |
+| Recalculation | 12 h (and after every ingestion for touched companies) | Re-analyse pending, rescore everything |
+| Digest | daily at 08:00 `Asia/Kolkata` | Build + email (skipped when nothing clears the bar) |
+| Maintenance | 24 h | Prune raw data/logs, mark stale jobs |
+
+Each source also has its own minimum interval (floor 15 min) to respect rate limits.
+
+## 4. Email
+
+Set `RESEND_API_KEY` (+ `EMAIL_FROM` on a verified domain — without one Resend only allows `onboarding@resend.dev`) or `SMTP_URL`. Set the destination in Settings → Notifications and press **Send test email**. Failures are recorded in the notification log with the provider's error; with no provider or recipient the digest is logged as *skipped*, never reported as sent.
+
+## 5. Verify your deployment
+
+1. `GET /api/health` → `{"ok":true,"db":true,"auth":true}`.
+2. Sign in; the header shows **Worker running** within ~1 minute of the worker starting (otherwise a banner says scheduled collection is not active).
+3. Settings → Sources: add a company with a careers URL (Companies → Add), then **Run now** on its ATS source. The card should turn **Active** — *this is your live test of that connector*. A source that fails shows its real error.
+4. Settings → Notifications → **Send test email**.
+5. Optional: `npm run seed:demo` loads clearly-labelled fictional data to explore the UI; remove it in Settings → Data.
+
+## Local development
+
+```bash
+cp .env.example .env.local             # set DATABASE_URL, APP_PASSWORD, SESSION_SECRET (or AUTH_DISABLED=true locally)
+npm install
+npm run migrate && npm run seed        # optionally: npm run seed:demo
+npm run dev                            # http://localhost:3000
+npm run worker                         # in another terminal: scheduler + queue
+npm test                               # unit + integration (needs TEST_DATABASE_URL, default postgres://postgres@localhost:5433/gtm_radar_test)
+```

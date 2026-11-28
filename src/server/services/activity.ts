@@ -153,7 +153,8 @@ export async function listActivities(f: ActivityFilters = {}, db: Sql = sql()) {
   if (f.to) w.push(db`coalesce(a.published_at, a.collected_at) <= ${f.to}`);
   if (f.minRelevance !== undefined) w.push(db`coalesce(a.relevance_score, 0) >= ${f.minRelevance}`);
   if (f.reviewed !== undefined) w.push(db`a.reviewed = ${f.reviewed}`);
-  if (f.saved) w.push(db`exists (select 1 from saved_items s where s.item_type = 'activity' and s.item_id = a.id)`);
+  if (f.saved === true) w.push(db`exists (select 1 from saved_items s where s.item_type = 'activity' and s.item_id = a.id)`);
+  if (f.saved === false) w.push(db`not exists (select 1 from saved_items s where s.item_type = 'activity' and s.item_id = a.id)`);
   // By default hide items that are not about any known company and carry no signal (generic news noise).
   if (!f.includeNoise && !f.q) w.push(db`(a.company_id is not null or coalesce(a.relevance_score, 0) > 0 or a.analysis_status = 'pending')`);
   if (f.industry) w.push(db`exists (select 1 from company_category_links l join categories k on k.id = l.category_id where l.company_id = a.company_id and (k.id::text = ${f.industry} or k.slug = ${f.industry}))`);

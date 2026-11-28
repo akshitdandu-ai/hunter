@@ -10,7 +10,7 @@ export interface LinkedInCapture {
 }
 
 export function captureToNormalized(c: LinkedInCapture): NormalizedItem {
-  const sourceType = c.kind === 'article' ? 'linkedin_article' : c.isLeader ? 'founder_post' : 'linkedin_post';
+  const sourceType = c.kind === 'job' ? 'job_posting' : c.kind === 'article' ? 'linkedin_article' : c.isLeader ? 'founder_post' : 'linkedin_post';
   return {
     kind: 'activity', externalId: `li-manual:${shortHash(c.url)}`, companyId: c.companyId ?? null,
     companyHint: c.companyName ? { name: c.companyName } : undefined, sourceType, url: c.url, title: c.text.split(/\n|(?<=[.!?])\s/)[0]?.slice(0, 140) || null,

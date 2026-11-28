@@ -125,8 +125,11 @@ export const HANDLERS: Record<string, (payload: Record<string, any>, db: Sql) =>
   async discovery(_p, db) {
     const out: Record<string, unknown> = {};
     for (const key of DISCOVERY_CONNECTORS) {
-      const [cfg] = await db`select enabled from source_configs where source_key = ${key}`;
-      if (cfg?.enabled) out[key] = (await runIngestion(key, { trigger: 'discovery' }, db)).status;
+      const [cfg] = await db`select enabled, interval_minutes, last_run_at from source_configs where source_key = ${key}`;
+      if (!cfg?.enabled) continue;
+      // Honour the source's own interval (the YC directory is a large file that changes slowly: weekly by default).
+      if (cfg.last_run_at && cfg.interval_minutes && Date.now() - +new Date(cfg.last_run_at) < cfg.interval_minutes * 60_000 * 0.9) { out[key] = 'not due'; continue; }
+      out[key] = (await runIngestion(key, { trigger: 'discovery' }, db)).status;
     }
     out.ai = await runAiDiscovery({ batch: new BatchBudget(2) }, db);
     return out;

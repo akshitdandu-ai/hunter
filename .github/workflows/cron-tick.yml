@@ -1,0 +1,14 @@
+# OPTIONAL fallback if you cannot run the persistent worker: GitHub calls your deployed app every 30 minutes and it runs one
+# scheduler pass + drains due jobs for ~45s. The worker is the recommended path (see docs/DEPLOYMENT.md): this one cannot run long ingestion jobs.
+# Enable by setting repository variable ENABLE_CRON_TICK=true and secrets APP_URL + CRON_SECRET.
+name: Cron tick (fallback)
+on:
+  schedule: [{ cron: '*/30 * * * *' }]
+  workflow_dispatch:
+jobs:
+  tick:
+    if: ${{ vars.ENABLE_CRON_TICK == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl --fail-with-body -sS -X POST "${{ secrets.APP_URL }}/api/cron/tick?budgetMs=45000" -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"

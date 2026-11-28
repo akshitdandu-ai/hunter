@@ -80,7 +80,6 @@ export const targetingSchema = z.object({
   /** Preferred stages get full stage credit; others get partial credit. */
   preferredStages: z.array(z.enum(STAGES)).default(['seed', 'series_a', 'series_b']),
   includeBootstrapped: z.boolean().default(true),
-  minimumRoleLevel: z.enum(['manager', 'lead', 'head']).default('manager'),
   roleTiers: roleTiersSchema.default(roleTiersSchema.parse({})),
   /** Auto-promote discovered companies above this fit score to 'watchlist' (never to tracking). 0 = never. */
   autoWatchlistAbove: z.number().min(0).max(100).default(0),
