@@ -11,6 +11,7 @@ export const activityAnalysisSchema = z.object({
   funding: z.object({
     round: z.enum(FUNDING_ROUNDS), amount_text: z.string().nullable(), amount_usd: z.number().nullable(),
     investors: z.array(z.string()).default([]), lead_investor: z.string().nullable(),
+    planned: z.boolean().optional().describe('True if the text says the company is going to raise / is in talks, not that it has raised.'),
   }).nullable(),
   location: z.string().nullable(),
   signals: z.array(z.object({

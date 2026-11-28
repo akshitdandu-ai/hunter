@@ -1,6 +1,6 @@
 import { sql, type Sql } from '../db';
 import type { NormalizedItem } from '../connectors/types';
-import { analyzeActivityHeuristic, groundSignals, extractSubjectCompany } from '../ai/heuristics';
+import { analyzeActivityHeuristic, groundSignals, extractSubjectCompany, looksLikeInvestor } from '../ai/heuristics';
 import { activityAnalysisSchema, type ActivityAnalysis } from '../ai/schemas';
 import { findActivityDuplicate, type ActivityCandidate } from '../ingestion/dedupe';
 import { CompanyIndex } from '../ingestion/entity-match';
@@ -90,9 +90,11 @@ export async function analyzeActivity(id: string, opts: { batch?: BatchBudget; i
     const known = idx.match({ name: out.subject_company });
     if (known) companyId = known.id;
     else {
-      const positive = out.signals.some((s) => SIGNAL_BY_TYPE[s.type]?.polarity === 'positive');
+      // Unknown companies only enter the review queue on a funding story or explicit hiring evidence — appointments, product news and
+      // revenue stories about companies we do not track are noise — and investors/funds launching funds are never startups.
+      const hiring = out.signals.some((s) => SIGNAL_BY_TYPE[s.type]?.group === 'hiring' || s.type === 'founder_hiring_intent');
       const indiaish = /india|bengaluru|bangalore|mumbai|delhi|gurgaon|gurugram|pune|hyderabad|chennai|noida/i.test(`${out.location ?? ''} ${text}`);
-      if ((out.funding || positive) && indiaish && ['news', 'funding', 'press_release'].includes(a.source_type) && extractSubjectCompany(`${out.subject_company} raises`) === out.subject_company) {
+      if ((out.funding || hiring) && indiaish && !looksLikeInvestor(out.subject_company) && ['news', 'funding', 'press_release'].includes(a.source_type) && extractSubjectCompany(`${out.subject_company} raises`) === out.subject_company) {
         const r = await addDiscoveredCompany({
           name: out.subject_company, location: out.location, description: null,
           reason: `${out.summary}`, sourceUrl: a.url, via: a.source_key,
@@ -113,13 +115,22 @@ export async function analyzeActivity(id: string, opts: { batch?: BatchBudget; i
   await db`update activities set company_id = ${companyId}, category = ${out.category}, ai_summary = ${out.summary}, entities = ${db.json({ people: out.people, funding: out.funding, location: out.location, subject_company: out.subject_company, analysis_source: source } as never)},
     signal_type = ${top?.type ?? null}, signal_strength = ${top ? Math.round(top.strength) : null}, confidence = ${top?.confidence ?? null}, relevance_score = ${relevance}, analysis_status = 'done', analyzed_at = now() where id = ${id}`;
 
+  // The same funding round is reported by many outlets in different words; keep ONE feed item per company+round window and all links.
+  if (companyId && out.category === 'funding' && out.funding && !out.funding.planned) {
+    const [primary] = await db`select id from activities where company_id = ${companyId} and id <> ${id} and duplicate_of is null and category = 'funding' and analysis_status = 'done'
+      and abs(extract(epoch from (coalesce(published_at, collected_at) - ${occurred}))) < ${10 * 86400} order by collected_at asc limit 1`;
+    if (primary) {
+      await db`update activities set duplicate_of = ${primary.id} where id = ${id}`;
+      await db`insert into activity_sightings (activity_id, source_key, url, title) values (${primary.id}, ${a.source_key}, ${a.url}, ${a.title}) on conflict do nothing`;
+    }
+  }
   let count = 0;
   if (companyId) {
     for (const s of out.signals) {
       const r = await recordSignal(companyId, { type: s.type, strength: s.strength, confidence: s.confidence, summary: s.summary, evidenceQuote: s.evidence_quote, activityId: id, sourceUrl: a.url, occurredAt: occurred, origin: source === 'ai' ? 'ai' : 'heuristic' }, db);
       if (r) count++;
     }
-    if (out.funding && out.funding.round !== 'unknown') {
+    if (out.funding && out.funding.round !== 'unknown' && !out.funding.planned) {
       await addFunding(companyId, { round: out.funding.round, amount_text: out.funding.amount_text, amount_usd: out.funding.amount_usd, investors: out.funding.investors, lead_investor: out.funding.lead_investor, announced_on: occurred.toISOString().slice(0, 10), source_url: a.url, activity_id: id, verified: ['news', 'funding', 'press_release', 'blog', 'manual', 'linkedin_post', 'founder_post'].includes(a.source_type), confidence: top?.confidence ?? 0.6 }, db);
     }
     await db`update companies set last_activity_at = greatest(coalesce(last_activity_at, ${occurred}), ${occurred}) where id = ${companyId}`;

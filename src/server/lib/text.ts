@@ -85,7 +85,7 @@ export function tokens(text: string): string[] {
 
 /** Title fingerprint: sorted unique significant tokens. Equal fingerprints ⇒ same headline modulo order/punctuation. */
 export function titleFingerprint(title: string): string {
-  return [...new Set(tokens(title))].sort().join(' ');
+  return [...new Set(tokens(cleanTitle(title)))].sort().join(' ');
 }
 
 export function jaccard(a: Iterable<string>, b: Iterable<string>): number {
@@ -122,3 +122,8 @@ export function isoOrNull(v: unknown): string | null {
 export const daysBetween = (a: Date | number, b: Date | number) => Math.abs(+new Date(a) - +new Date(b)) / 86_400_000;
 export const ageDays = (d: Date | string | null | undefined, now = new Date()) => (d ? (+now - +new Date(d)) / 86_400_000 : Infinity);
 export const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+
+/** Removes a trailing " - Publisher" (Google News style) so the same story from several outlets compares equal. */
+export function cleanTitle(title: string): string {
+  return title.replace(/\s+[-–—|]\s+[A-Z][\w.&'’ ]{2,40}$/, '').trim();
+}

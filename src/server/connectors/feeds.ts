@@ -102,7 +102,7 @@ export const fundingRss = feedConnector({
   key: 'funding_rss', name: 'Funding news (RSS)', interval: 1440, sourceType: 'funding',
   description: 'Funding-focused feeds (Entrackr, Inc42 funding, Google News RSS for Series A/B/seed rounds in Indian SaaS, MarTech, AI and commerce tech).',
   feeds: [
-    { url: 'https://entrackr.com/feed', label: 'Entrackr', type: 'funding' },
+    { url: 'https://entrackr.com/rss', label: 'Entrackr', type: 'funding' },
     { url: googleNews('India startup raises "Series A" SaaS OR AI OR martech OR adtech OR ecommerce'), label: 'Google News: Series A', type: 'funding' },
     { url: googleNews('India startup raises "Series B" SaaS OR AI OR martech OR adtech OR ecommerce'), label: 'Google News: Series B', type: 'funding' },
     { url: googleNews('India startup raises seed funding B2B SaaS OR AI OR "quick commerce" OR D2C'), label: 'Google News: Seed', type: 'funding' },

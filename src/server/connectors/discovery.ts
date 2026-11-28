@@ -16,7 +16,7 @@ export const ycDirectory: Connector = {
   notes: 'Unofficial mirror; its availability and freshness are not guaranteed. Not reachable from the build environment, so untested live (parser is tested on a fixture of the documented shape).',
   async fetch(ctx) {
     const url = String(ctx.config.url ?? 'https://yc-oss.github.io/api/companies/all.json');
-    const data = await ctx.http.getJson<YcCompany[]>(url);
+    const data = await ctx.http.getJson<YcCompany[]>(url, { maxBytes: 40_000_000 }); // the live file is ~11 MB
     if (!Array.isArray(data)) throw new Error('unexpected YC mirror response shape');
     const batches = (ctx.config.batches as string[] | undefined) ?? [];
     const max = Number(ctx.config.maxResults ?? 80);

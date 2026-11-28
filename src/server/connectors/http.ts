@@ -17,8 +17,8 @@ export class HttpError extends Error {
 }
 
 export interface HttpClient {
-  getText(url: string, opts?: { headers?: Record<string, string>; respectRobots?: boolean; accept?: string }): Promise<{ text: string; status: number; finalUrl: string }>;
-  getJson<T = unknown>(url: string, opts?: { headers?: Record<string, string> }): Promise<T>;
+  getText(url: string, opts?: { headers?: Record<string, string>; respectRobots?: boolean; accept?: string; maxBytes?: number }): Promise<{ text: string; status: number; finalUrl: string }>;
+  getJson<T = unknown>(url: string, opts?: { headers?: Record<string, string>; maxBytes?: number }): Promise<T>;
   robotsAllowed(url: string): Promise<boolean>;
   stats: { requests: number; retries: number; robotsBlocked: number };
 }
@@ -32,7 +32,7 @@ export function createHttpClient(o: HttpOptions = {}): HttpClient {
   const timeout = o.timeoutMs ?? 20_000;
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const backoff = Number(process.env.HTTP_BACKOFF_MS ?? 1000); // base for exponential backoff (tests set 0)
-  const maxBytes = o.maxBytes ?? 8_000_000;
+  const defaultMaxBytes = o.maxBytes ?? 20_000_000;
   const lastAt = new Map<string, number>();
   const robotsCache = new Map<string, { at: number; rules: RobotsRules | null }>();
   const stats = { requests: 0, retries: 0, robotsBlocked: 0 };
@@ -66,7 +66,8 @@ export function createHttpClient(o: HttpOptions = {}): HttpClient {
     return robotsAllows(r, u.pathname + u.search);
   }
 
-  async function request(url: string, init: { headers?: Record<string, string>; respectRobots?: boolean; accept?: string }) {
+  async function request(url: string, init: { headers?: Record<string, string>; respectRobots?: boolean; accept?: string; maxBytes?: number }) {
+    const maxBytes = init.maxBytes ?? defaultMaxBytes;
     const host = new URL(url).host;
     if (init.respectRobots) {
       if (!(await robotsAllowed(url))) { stats.robotsBlocked++; throw new HttpError(`robots.txt disallows ${url}`, null, url, 'robots'); }
@@ -106,8 +107,8 @@ export function createHttpClient(o: HttpOptions = {}): HttpClient {
   return {
     stats, robotsAllowed,
     getText: (url, opts = {}) => request(url, opts),
-    async getJson<T>(url: string, opts: { headers?: Record<string, string> } = {}) {
-      const r = await request(url, { headers: opts.headers, accept: 'application/json' });
+    async getJson<T>(url: string, opts: { headers?: Record<string, string>; maxBytes?: number } = {}) {
+      const r = await request(url, { headers: opts.headers, accept: 'application/json', maxBytes: opts.maxBytes });
       try { return JSON.parse(r.text) as T; } catch { throw new HttpError(`invalid JSON from ${new URL(url).host}`, r.status, url, 'http'); }
     },
   };

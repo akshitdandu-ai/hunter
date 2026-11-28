@@ -1,6 +1,6 @@
 import type { ActivityAnalysis, CompanyClassification } from './schemas';
 import type { ActivityCategory } from '../domain';
-import { truncate } from '../lib/text';
+import { cleanTitle, truncate } from '../lib/text';
 
 // Deterministic analysers. They are the offline fallback for every AI task and also the grounding baseline:
 // they only ever report what is literally present in the text.
@@ -56,32 +56,30 @@ export type Round = NonNullable<ActivityAnalysis['funding']>['round'];
 
 export function detectRound(text: string): Round | null {
   const t = lower(text);
-  if (/pre[- ]?seed/.test(t)) return 'pre_seed';
-  if (/\bseed\b/.test(t)) return 'seed';
-  if (/series[- ]?a\b/.test(t)) return 'series_a';
-  if (/series[- ]?b\b/.test(t)) return 'series_b';
-  if (/series[- ]?c\b/.test(t)) return 'series_c';
-  if (/series[- ]?[d-h]\b/.test(t)) return 'series_d_plus';
-  if (/\bbridge\b/.test(t)) return 'bridge';
-  if (/\bdebt\b|venture debt/.test(t)) return 'debt';
-  if (/\bgrant\b/.test(t)) return 'grant';
-  if (/\bstrategic\b/.test(t)) return 'strategic';
-  return null;
+  const pats: [RegExp, Round][] = [
+    [/pre[- ]?series[- ]?a\b/, 'seed'], [/pre[- ]?seed/, 'pre_seed'], [/\bseed\b/, 'seed'], [/series[- ]?a\b/, 'series_a'], [/series[- ]?b\b/, 'series_b'],
+    [/series[- ]?c\b/, 'series_c'], [/series[- ]?[d-h]\b/, 'series_d_plus'], [/\bbridge\b/, 'bridge'], [/\bdebt\b|venture debt/, 'debt'], [/\bgrant\b/, 'grant'], [/\bstrategic\b/, 'strategic'],
+  ];
+  // The round named FIRST is the one being announced ("raises $14M in Series A … after its seed round").
+  let best: { idx: number; r: Round } | null = null;
+  for (const [re, r] of pats) { const m = re.exec(t); if (m && (!best || m.index < best.idx)) best = { idx: m.index, r }; }
+  return best?.r ?? null;
 }
 
 const INR_PER_USD = 83;
 export function parseAmount(text: string): { text: string; usd: number | null } | null {
-  const usd = text.match(/(?:\$|usd\s?|us\$)\s?(\d+(?:\.\d+)?)\s?(k|thousand|m|mn|million|b|bn|billion)\b/i);
-  if (usd) {
+  const usd = /(?:\$|usd\s?|us\$)\s?(\d+(?:\.\d+)?)\s?(k|thousand|m|mn|million|b|bn|billion)\b(?!\s*(?:valuation|revenue|arr|market|worth|users|customers))/i.exec(text);
+  const inr = /(?:₹|rs\.?|inr)\s?(\d+(?:[.,]\d+)?)\s?(crore|cr|lakh|lakhs|mn|million|bn|billion)\b(?!\s*(?:valuation|revenue|arr|market|worth|fund\b))/i.exec(text);
+  // The first amount in the text is the headline figure (a USD figure often appears later as a conversion or a valuation).
+  if (usd && (!inr || usd.index <= inr.index)) {
     const n = Number(usd[1]); const u = usd[2].toLowerCase();
     const mult = u.startsWith('k') || u.startsWith('thousand') ? 1e3 : u.startsWith('b') ? 1e9 : 1e6;
     return { text: usd[0].trim(), usd: Math.round(n * mult) };
   }
-  const inr = text.match(/(?:₹|rs\.?|inr)\s?(\d+(?:[.,]\d+)?)\s?(crore|cr|lakh|lakhs|mn|million|bn|billion)\b/i);
   if (inr) {
     const n = Number(inr[1].replace(/,/g, '')); const u = inr[2].toLowerCase();
     const rupees = u.startsWith('cr') ? n * 1e7 : u.startsWith('lakh') ? n * 1e5 : u.startsWith('b') ? n * 1e9 : n * 1e6;
-    return { text: inr[0].trim(), usd: Math.round(rupees / INR_PER_USD) }; // approximate; flagged as converted via amount_text
+    return { text: inr[0].trim(), usd: Math.round(rupees / INR_PER_USD) }; // approximate conversion; amount_text keeps the original
   }
   return null;
 }
@@ -103,19 +101,40 @@ export function detectInvestors(text: string): { investors: string[]; lead: stri
 
 const SUBJECT_VERBS = 'raises|raised|secures|secured|bags|bagged|lands|landed|closes|closed|garners|gets|picks up|mops up|receives|attracts|launches|launched|unveils|introduces|appoints|names|hires|expands|enters|acquires|partners|announces|onboards|signs|crosses|wins|rolls out|lays off|shuts down|opens|ropes in|taps|joins|turns|doubles|triples|plans|files|set to|aims|looks|eyes|is hiring|hiring|goes|forays|debuts|releases|completes|backed|backs|invests';
 
-/** "Acme raises $5M in Series A led by X" → "Acme". Conservative: returns null unless it looks like a proper name. */
-export function extractSubjectCompany(title: string): string | null {
-  const t = title.replace(/^\s*(?:exclusive|funding alert|funding|breaking|watch|just in|update|report|analysis|startup news)\s*[:|\-–—]\s*/i, '').replace(/[“”"]/g, '').trim();
-  const m = t.match(new RegExp(String.raw`^(.{2,60}?)(?:'s\s+[a-z].*)?\s+(?:${SUBJECT_VERBS})\b`, 'i'));
-  if (!m) return null;
-  let name = m[1].trim().replace(/^(?:the|d2c|saas|fintech|edtech|healthtech|ai|b2b|delhi-based|bengaluru-based|bangalore-based|mumbai-based|gurugram-based|gurgaon-based|pune-based|hyderabad-based|chennai-based|[a-z]+-based)\s+(?:startup\s+|company\s+|firm\s+|platform\s+)?/i, '').trim();
-  name = name.replace(/\s+(?:startup|platform|company|firm)$/i, '');
-  if (!/^[A-Z0-9]/.test(name)) return null;
+const DESCRIPTOR = /\b(startup|start-up|brand|provider|platform|company|firm|unicorn|maker|player|marketplace|studio|app|major|giant)\b/gi;
+const NOT_A_COMPANY = /\b(exec|executive|founder|co-?founder|ceo|cto|coo|minister|govt|government|ex-[a-z]+|investors?|vcs?|ecosystem|report|study|survey)\b/i;
+export const looksLikeInvestor = (name: string) => /(ventures?|capital|partners|fund|funds|investors|angels?|holdings|equity|vc)$/i.test(name.trim());
+
+function cleanName(raw: string): string | null {
+  let name = raw.trim().replace(/[:,;]+$/, '');
+  name = name.replace(/^(?:india|indian|bengaluru|bangalore|delhi|mumbai|gurugram|gurgaon|pune|hyderabad|chennai)[\u2019']s\s+/i, '');       // "India's Humyn Labs"
+  name = name.replace(/^[A-Za-z]+-(?:owned|backed|led|funded)\s+/i, '');                                                              // "Marico-owned Cosmix"
+  // "Bengaluru cybersecurity startup Matters.AI" / "Jewellery brand Zavya" → the proper name follows the last descriptor noun
+  let last = -1; let len = 0;
+  for (const m of name.matchAll(DESCRIPTOR)) { last = m.index!; len = m[0].length; }
+  if (last >= 0) name = name.slice(last + len).trim();
+  name = name.replace(/^(?:the|d2c|saas|fintech|edtech|healthtech|ai|b2b|[a-z]+-based)\s+/i, '').trim();
+  if (!name || !/^[A-Z0-9]/.test(name) || name.length < 2) return null;
   const words = name.split(/\s+/);
-  if (words.length > 4 || name.length < 2) return null;
+  if (words.length > 4) return null;
+  if (NOT_A_COMPANY.test(name)) return null;
+  if (/[\u2019']s?\s+\S/.test(name)) return null; // "Kabeer Biswas’ M": a person's possessive, not a company name
   if (/^(?:india|indian|how|why|what|this|these|here|top|new|a|an|startup|startups|investors?|vc|vcs|govt|government|rbi|sebi|google|amazon|apple|microsoft|meta|openai)$/i.test(name)) return null;
   if (words.some((w) => /^(?:and|or|but|for|with|as|in|on|of|to)$/i.test(w)) && words.length > 2) return null;
   return name;
+}
+
+/**
+ * "Acme raises $5M in Series A" → "Acme";  "Prosus set to invest in Vegapay" → "Vegapay" (the investee is the subject).
+ * Conservative: returns null unless it looks like a proper company name (not a descriptor, person title or investor story).
+ */
+export function extractSubjectCompany(title: string): string | null {
+  const t = cleanTitle(title).replace(/^\s*(?:exclusive|funding alert|funding|breaking|watch|just in|update|report|analysis|startup news)\s*[:|\-–—]\s*/i, '').replace(/[“”"]/g, '').trim();
+  const t0 = t.replace(/^(?:india|indian|bengaluru|bangalore|delhi|mumbai|gurugram|gurgaon|pune|hyderabad|chennai)[\u2019']s\s+/i, '');
+  const inv = t0.match(/^.{2,60}?\s+(?:set to invest in|to invest in|invests? in|backs|bets on|leads? [^.]{0,40}?round in)\s+([A-Z][\w.&'’-]*(?:\s+[A-Z][\w.&'’-]*){0,3})/);
+  if (inv) return cleanName(inv[1]);
+  const m = t0.match(new RegExp(String.raw`^(.{2,70}?)(?:'s\s+[a-z].*)?\s+(?:${SUBJECT_VERBS})\b`, 'i'));
+  return m ? cleanName(m[1]) : null;
 }
 
 export function detectLocation(text: string): string | null {
@@ -137,18 +156,26 @@ export function analyzeActivityHeuristic(input: HeuristicInput): ActivityAnalysi
   const seen = new Set<string>();
   const push = (s: Sig) => { if (!seen.has(s.type)) { seen.add(s.type); signals.push(s); } };
 
-  // Funding (requires a funding verb AND an amount or a round)
+  // Funding: needs a funding verb AND an amount or round — and must not be an ESOP/buy-back/secondary story. "to raise" = planned, not done.
   let funding: ActivityAnalysis['funding'] = null;
-  const head = `${title}. ${body.slice(0, 600)}`;
-  const round = detectRound(head);
-  const amt = parseAmount(head);
-  const fundingInTitle = FUNDING_VERB.test(title) && (round || amt);
-  const fundingInBody = FUNDING_VERB.test(head) && round && amt;
+  const cleanT = cleanTitle(title);
+  const head = `${cleanT}. ${body.slice(0, 600)}`;
+  const notFunding = /\b(esop|buy-?back|cash-?out|secondary sale|stake sale|valuation of|revenue|profit|ipo)\b/i.test(cleanT) && !/\braises?\b.*\b(series|seed)\b/i.test(cleanT);
+  const planned = /\b(?:to|set to|plans? to|in talks to|looks? to|aims? to|seeks? to|targets?|eyes)\s+(?:raise|raising|invest)\b/i.test(cleanT);
+  const investVerb = /\b(?:set to invest in|to invest in|invests? in|backs|bets on)\b/i.test(cleanT);
+  const round = detectRound(cleanT) ?? detectRound(body.slice(0, 600));
+  const amt = parseAmount(cleanT) ?? parseAmount(body.slice(0, 600));
+  const fundingInTitle = !notFunding && (FUNDING_VERB.test(cleanT) || investVerb) && !!(round || amt || investVerb);
+  const fundingInBody = !notFunding && FUNDING_VERB.test(head) && !!round && !!amt && !/\bseries [a-h]\b.*\b(last|previous|earlier|in 20\d\d)\b/i.test(body);
   if (fundingInTitle || fundingInBody) {
     const inv = detectInvestors(head);
-    funding = { round: round ?? 'unknown', amount_text: amt?.text ?? null, amount_usd: amt?.usd ?? null, investors: inv.investors, lead_investor: inv.lead };
+    funding = { round: round ?? 'unknown', amount_text: amt?.text ?? null, amount_usd: amt?.usd ?? null, investors: inv.investors, lead_investor: inv.lead, planned };
     const idx = lower(text).search(FUNDING_VERB);
-    push({ type: fundingSignalType(funding.round), strength: funding.round === 'series_a' || funding.round === 'series_b' ? 80 : 65, confidence: fundingInTitle ? 0.8 : 0.65, evidence_quote: quoteAround(text, Math.max(idx, 0), 6) || title, summary: `Funding reported: ${funding.round.replace(/_/g, ' ')}${funding.amount_text ? ` (${funding.amount_text})` : ''}.` });
+    push({
+      type: fundingSignalType(funding.round), strength: funding.round === 'series_a' || funding.round === 'series_b' ? (planned ? 60 : 80) : planned ? 50 : 65, confidence: planned ? 0.5 : fundingInTitle ? 0.8 : 0.6,
+      evidence_quote: quoteAround(text, Math.max(idx, 0), 6) || title,
+      summary: `${planned ? 'Planned / reported (not confirmed) funding' : 'Funding reported'}: ${funding.round.replace(/_/g, ' ')}${funding.amount_text ? ` (${funding.amount_text})` : ''}.`,
+    });
   }
 
   for (const r of RULES) {

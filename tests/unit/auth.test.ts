@@ -9,7 +9,9 @@ describe('sessions', () => {
   it('rejects tampered payloads and signatures', async () => {
     const t = await signSession(); const [p, s] = t.split('.');
     expect(await verifySession(`${p}x.${s}`)).toBe(false);
-    expect(await verifySession(`${p}.${s.slice(0, -2)}AA`)).toBe(false);
+    // flip the FIRST signature character (changing trailing base64 bits can decode to identical bytes, which made this test flaky)
+    expect(await verifySession(`${p}.${s[0] === 'A' ? 'B' : 'A'}${s.slice(1)}`)).toBe(false);
+    expect(await verifySession(`${p}.${s.slice(0, -4)}`)).toBe(false);
     expect(await verifySession('garbage')).toBe(false);
     expect(await verifySession(undefined)).toBe(false);
   });

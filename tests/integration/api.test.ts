@@ -28,7 +28,7 @@ describe('authentication & access control', () => {
   it('rejects forged, tampered or expired cookies', async () => {
     expect((await call('GET', '/radar', undefined, { cookie: 'gtmr_session=abc.def' }, false)).status).toBe(401);
     const [p, s] = cookie.split('=')[1].split('.');
-    expect((await call('GET', '/radar', undefined, { cookie: `gtmr_session=${p}.${s.slice(0, -3)}AAA` }, false)).status).toBe(401);
+    expect((await call('GET', '/radar', undefined, { cookie: `gtmr_session=${p}.${s[0] === 'A' ? 'B' : 'A'}${s.slice(1)}` }, false)).status).toBe(401);
     expect((await call('GET', '/radar', undefined, { cookie: `gtmr_session=${await signSession(Date.now() - 30 * 86_400_000)}` }, false)).status).toBe(401);
   });
   it('login: wrong password 401, right password sets an HttpOnly SameSite cookie that then works', async () => {

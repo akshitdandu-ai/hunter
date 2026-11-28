@@ -15,6 +15,7 @@
     "seed": "tsx scripts/seed.ts",
     "seed:demo": "tsx scripts/seed.ts --demo",
     "docs:schema": "tsx scripts/gen-schema-doc.ts",
+    "live-check": "tsx scripts/live-check.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
