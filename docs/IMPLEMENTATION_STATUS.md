@@ -11,7 +11,7 @@ Last verified: this build. **Implemented** = built and covered by automated test
 | **Vitest total** | `npm test` | **176 passing, 0 failing** |
 | Browser UI (real Chromium vs the production build + real DB + labelled demo data): auth flow, Radar, drawers, score breakdown, outreach drafts, all 8 pages, jobs filtering, discover approval, source honesty, search, theme, 375 px overflow on 8 pages, control accessible names, sign-out, console errors | `npm run build && npm run test:ui` | **33/33 passing** |
 | Typecheck | `npm run typecheck` | clean |
-| Production build | `npm run build` | succeeds, 12 routes |
+| Production build | `npm run build` | succeeds (all 8 app pages + login + API) |
 | Worker smoke run (boot → migrate → tick → consume → failure handling → heartbeat) | `npm run worker` | worked (manual; not automated) |
 
 Bugs the tests caught during the build (and which are fixed): ATS connectors never received their targets; the Bangalore/“India” double-match broke cross-board dedupe; the scheduler’s compare-and-set claim silently never matched on µs timestamps; stuck-`running` ingestion runs after a killed worker; approve-click blocked on third-party fetches; a mobile overflow from an `sr-only` element; wrong signal-origin filtering in proactive scoring.
@@ -23,7 +23,7 @@ Bugs the tests caught during the build (and which are fixed): ATS connectors nev
 | 1–2 | Profile as editable configuration | ✅ | Settings → Profile; drives profile-alignment scoring and the only facts outreach may use |
 | 3 | Geography | ✅ | Editable hubs + aliases + priorities; remote-India logic; foreign-location penalty |
 | 4,8 | Company tracking (all listed fields, lists, archive/prioritise/remove, manual/CSV/search/AI-assisted add) | ✅ | Funding/investors are only stored with a source; unknowns are neutral, never invented; verified vs inferred per field |
-| 5 | Industry taxonomy (28 editable categories, multi-category) | ✅ | |
+| 5 | Industry taxonomy (27 editable categories, multi-category) | ✅ | |
 | 6 | Role filtering (tiers, seniority from description, junior/execution exclusion) | ✅ | Excluded roles hidden by default, shown with their reason on request |
 | 7 | Modular data ingestion | 🟡 | Architecture ✅. Connectors: see `DATA_SOURCES.md` — none verified live; LinkedIn is manual capture + optional search-index only; several named job boards are restricted |
 | 9 | Discovery engine with review queue | 🟡 | ✅ funding news, YC directory, AI-assisted (needs AI key), review queue, never auto-tracks, rejected never return. ⬜ investor-portfolio and non-YC accelerator sources |
