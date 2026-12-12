@@ -31,3 +31,28 @@ describe('text utils', () => {
     expect(stripHtml('<p>Hello&nbsp;<b>world</b></p><ul><li>one</li></ul><script>x()</script>')).toBe('Hello world\n• one');
   });
 });
+
+import { normalizeDbUrl, env } from '@/server/env';
+describe('database URL resolution (Vercel–Supabase integration)', () => {
+  it('strips the non-standard supa= pooler parameter and keeps the rest', () => {
+    const u = normalizeDbUrl('postgres://u:p@aws-0-ap-south-1.pooler.supabase.com:6543/postgres?sslmode=require&supa=base-pooler.x');
+    expect(u).not.toContain('supa=');
+    expect(u).toContain('sslmode=require');
+    expect(u).toContain(':6543/postgres');
+    expect(normalizeDbUrl('')).toBe('');
+    expect(normalizeDbUrl('not a url')).toBe('not a url');
+  });
+  it('prefers DATABASE_URL, then POSTGRES_URL, then POSTGRES_URL_NON_POOLING', () => {
+    const save = { ...process.env };
+    try {
+      delete process.env.DATABASE_URL; delete process.env.POSTGRES_URL; delete process.env.POSTGRES_URL_NON_POOLING;
+      expect(env.databaseUrl).toBe('');
+      process.env.POSTGRES_URL_NON_POOLING = 'postgres://a@h/direct';
+      expect(env.databaseUrl).toBe('postgres://a@h/direct');
+      process.env.POSTGRES_URL = 'postgres://a@h/pooled?supa=x';
+      expect(env.databaseUrl).toBe('postgres://a@h/pooled');
+      process.env.DATABASE_URL = 'postgres://a@h/explicit';
+      expect(env.databaseUrl).toBe('postgres://a@h/explicit');
+    } finally { process.env = save; }
+  });
+});

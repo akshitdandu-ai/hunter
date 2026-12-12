@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "vercel-build": "tsx scripts/migrate-build.ts && next build",
     "start": "next start",
     "worker": "tsx worker/index.ts",
     "migrate": "tsx scripts/migrate.ts",

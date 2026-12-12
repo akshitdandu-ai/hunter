@@ -1,6 +1,13 @@
 // Central, typed access to environment variables. Never import this from client components.
+/** Supabase's pooled URLs carry a non-standard `supa=...` query parameter that Postgres rejects as an unsupported startup parameter. */
+export function normalizeDbUrl(url: string): string {
+  if (!url) return url;
+  try { const u = new URL(url); u.searchParams.delete('supa'); return u.toString(); } catch { return url; }
+}
+
 export const env = {
-  get databaseUrl() { return process.env.DATABASE_URL ?? ''; },
+  /** DATABASE_URL, or the connection string the Vercel–Supabase integration injects (POSTGRES_URL = pooled, fine for serverless). */
+  get databaseUrl() { return normalizeDbUrl(process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_URL_NON_POOLING || ''); },
   get appPassword() { return process.env.APP_PASSWORD ?? ''; },
   get sessionSecret() { return process.env.SESSION_SECRET ?? ''; },
   get authDisabled() { return process.env.AUTH_DISABLED === 'true'; },
