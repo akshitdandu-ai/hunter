@@ -44,6 +44,14 @@ If the Supabase integration is installed on your Vercel team, connect a Supabase
 
 Manual source runs and the `/api/cron/tick` endpoint have `maxDuration = 60`; long-running collection belongs to the worker.
 
+## 3a. Scheduling on Vercel (what this deployment uses)
+
+`vercel.json` registers a Vercel Cron job that calls `GET /api/cron/tick?every=15&budgetMs=50000` every 15 minutes with `Authorization: Bearer $CRON_SECRET` (set `CRON_SECRET` in the project's environment). Each tick runs one scheduler pass and drains due queue jobs for up to ~50 s, and records an interval-aware heartbeat so the app's "Scheduler running" indicator is truthful (it allows 2.5 intervals before reporting the scheduler as offline). Vercel Cron works even though Vercel's deployment protection blocks outside callers. Notes and limits:
+
+- Cron frequency depends on your Vercel plan: Hobby allows once a day only (a more frequent expression makes the deploy fail — change the schedule to `0 */6 * * *` or similar); Pro allows every minute.
+- A tick is a serverless function with a time limit (`maxDuration` 60 s). Short jobs (feeds, a handful of ATS boards, scoring, digest) fit; a very long ingestion run can be cut off — its queue job is then recovered and retried. Digest and schedules fire at the first tick after their due time (≤ 15 min late).
+- Prefer the persistent worker below when you can host one; both can coexist safely (the scheduler claims slots with compare-and-set and the queue uses `SKIP LOCKED`).
+
 ## 3. Worker (persistent scheduling)
 
 The worker runs the scheduler tick (every 30 s), the queue consumers (retry with exponential backoff, dead-letter after 4 attempts), and writes a heartbeat so the UI can tell you honestly whether scheduled collection is running. Do **not** run it on serverless.

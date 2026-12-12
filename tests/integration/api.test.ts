@@ -66,6 +66,24 @@ describe('authentication & access control', () => {
     process.env.CRON_SECRET = '';
     expect((await call('POST', '/cron/tick', {}, { authorization: 'Bearer ' }, false)).status).toBe(401);
   });
+  it('cron tick supports Vercel Cron (GET + Bearer secret), records a cron heartbeat, and the UI reports the scheduler as running', async () => {
+    expect((await call('GET', '/cron/tick', undefined, {}, false)).status).toBe(401);
+    expect((await call('GET', '/cron/tick', undefined, { authorization: 'Bearer nope' }, false)).status).toBe(401);
+    const r = await call('GET', '/cron/tick?every=15&budgetMs=1000', undefined, { authorization: 'Bearer cron-secret' }, false);
+    expect(r.status).toBe(200);
+    const st = await j(await call('GET', '/scheduler'));
+    expect(st.worker).toMatchObject({ alive: true, mode: 'cron', everyMinutes: 15 });
+    expect(st.worker.note).toMatch(/cron ticks/);
+  });
+  it('a cron heartbeat stays "alive" for ~2.5 intervals and then is reported as NOT running', async () => {
+    const beat = (agoMin: number) => db`insert into app_settings (key, value) values ('worker_heartbeat', ${db.json({ at: new Date(Date.now() - agoMin * 60_000).toISOString(), mode: 'cron', expectedEveryMs: 15 * 60_000 } as never)}) on conflict (key) do update set value = excluded.value`;
+    await beat(20);
+    expect((await j(await call('GET', '/scheduler'))).worker.alive).toBe(true);   // 20 min < 37.5 min window
+    await beat(60);
+    const st = await j(await call('GET', '/scheduler'));
+    expect(st.worker.alive).toBe(false);
+    expect(st.worker.note).toMatch(/NOT running/);
+  });
   it('health is public and reports the database', async () => {
     const r = await call('GET', '/health', undefined, {}, false);
     expect(r.status).toBe(200);

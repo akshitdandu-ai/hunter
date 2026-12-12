@@ -17,7 +17,7 @@ import { generateOutreach, listOutreach, updateOutreach } from '../services/outr
 import { addPipelineNote, createFromOpportunity, createPipelineRecord, deletePipelineRecord, getPipelineRecord, listPipeline, pipelineInputSchema, pipelineOverview, pipelinePatchSchema, updatePipelineRecord } from '../services/crm';
 import { globalSearch, SEARCH_TYPES, type SearchType } from '../services/search';
 import { describeSources, recentRuns, runLogs, updateSourceConfig } from '../services/source-registry';
-import { SCHEDULES, runBudgeted, runSchedule, schedulerStatus, setScheduleEnabled, type ScheduleKey } from '../services/scheduler';
+import { SCHEDULES, heartbeat, runBudgeted, runSchedule, schedulerStatus, setScheduleEnabled, type ScheduleKey } from '../services/scheduler';
 import { buildDigest, generateAndSendDigest, inbox, listNotifications, markRead, renderDigest, sendEmail } from '../services/notification';
 import { enqueue } from '../services/queue';
 import { exportAll, purge, type PurgeScope } from '../services/maintenance';
@@ -59,11 +59,17 @@ get('/health', async () => {
 }, { auth: false });
 
 /** Fallback driver for hosts without a persistent worker (e.g. GitHub Actions / Vercel Cron hitting this URL). Requires CRON_SECRET. */
-post('/cron/tick', async (c) => {
+const cronTick = async (c: import('./router').Ctx) => {
   const header = c.req.headers.get('authorization') ?? '';
   if (!env.cronSecret || header !== `Bearer ${env.cronSecret}`) throw new HttpErr(401, 'Unauthorized');
-  return runBudgeted(Number(c.q.get('budgetMs') ?? 45_000), 'cron');
-}, { auth: false });
+  const everyMin = Math.min(1440, Math.max(1, num(c.q.get('every'), 15) ?? 15));
+  // Record liveness FIRST so the UI is truthful even if a long job is cut off by the function time limit.
+  await heartbeat({ mode: 'cron', host: 'cron', expectedEveryMs: everyMin * 60_000 });
+  return runBudgeted(Math.min(55_000, num(c.q.get('budgetMs'), 45_000) ?? 45_000), 'cron');
+};
+// Vercel Cron issues GET with `Authorization: Bearer $CRON_SECRET`; other schedulers (GitHub Actions, curl) can POST.
+get('/cron/tick', cronTick, { auth: false });
+post('/cron/tick', cronTick, { auth: false });
 
 // ───────────────────────── dashboard / search / system ─────────────────────────
 

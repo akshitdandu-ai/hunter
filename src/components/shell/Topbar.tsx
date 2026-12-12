@@ -22,8 +22,8 @@ export function Topbar({ onMenu, workerAlive }: { onMenu: () => void; workerAliv
       <GlobalSearch />
       <div className="ml-auto flex items-center gap-1.5">
         {workerAlive !== undefined && (
-          <span className="hidden items-center gap-1.5 rounded-md px-2 text-[11px] text-muted sm:inline-flex" title={workerAlive ? 'Background worker is running' : 'No worker running — scheduled collection is not active'}>
-            <Dot tone={workerAlive ? 'good' : 'warn'} />{workerAlive ? 'Worker running' : 'Worker offline'}
+          <span className="hidden items-center gap-1.5 rounded-md px-2 text-[11px] text-muted sm:inline-flex" title={workerAlive ? 'Scheduler is running' : 'No scheduler running — scheduled collection is not active'}>
+            <Dot tone={workerAlive ? 'good' : 'warn'} />{workerAlive ? 'Scheduler running' : 'Scheduler offline'}
           </span>
         )}
         <NotificationBell />

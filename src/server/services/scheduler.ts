@@ -187,11 +187,19 @@ export async function runBudgeted(budgetMs: number, workerId = 'cron', db: Sql =
 export async function schedulerStatus(db: Sql = sql()) {
   const s = await getSettings();
   const rows = await db`select * from schedules`;
-  const hb = await getSettingRow<{ at: string; pid?: number; host?: string; processed?: number; version?: string }>('worker_heartbeat');
-  const alive = hb ? Date.now() - +new Date(hb.at) < 120_000 : false;
+  const hb = await getSettingRow<{ at: string; pid?: number; host?: string; processed?: number; version?: string; mode?: 'worker' | 'cron'; expectedEveryMs?: number }>('worker_heartbeat');
+  // A persistent worker beats every 30 s; a cron driver only every N minutes, so allow 2.5 intervals before calling it dead.
+  const window = Math.max(120_000, (hb?.expectedEveryMs ?? 0) * 2.5);
+  const alive = hb ? Date.now() - +new Date(hb.at) < window : false;
+  const cron = hb?.mode === 'cron';
   const q = await queueStats(db);
   return {
-    worker: { alive, lastSeen: hb?.at ?? null, host: hb?.host ?? null, processed: hb?.processed ?? 0, note: alive ? 'Worker is running.' : hb ? 'Worker has not checked in recently — scheduled collection is NOT running.' : 'No worker has ever checked in — scheduled collection is NOT running. Start `npm run worker` (see docs/DEPLOYMENT.md) or call /api/cron/tick on a schedule.' },
+    worker: {
+      alive, mode: hb?.mode ?? 'worker', lastSeen: hb?.at ?? null, host: hb?.host ?? null, processed: hb?.processed ?? 0, everyMinutes: hb?.expectedEveryMs ? Math.round(hb.expectedEveryMs / 60_000) : null,
+      note: alive ? (cron ? `Scheduler is running via cron ticks (every ~${Math.round((hb?.expectedEveryMs ?? 0) / 60_000)} min). Long jobs are limited by the function time limit.` : 'Worker is running.')
+        : hb ? (cron ? 'No cron tick received recently — scheduled collection is NOT running. Check the cron job in your host.' : 'Worker has not checked in recently — scheduled collection is NOT running.')
+        : 'No worker or cron tick has ever checked in — scheduled collection is NOT running. Start `npm run worker`, or schedule a call to /api/cron/tick (see docs/DEPLOYMENT.md).',
+    },
     schedules: SCHEDULES.map((k) => {
       const r = rows.find((x) => x.key === k);
       return { key: k, label: SCHEDULE_LABEL[k], enabled: r?.enabled ?? true, intervalMinutes: intervalMinutes(k, s), lastRunAt: r?.last_run_at ?? null, nextRunAt: r?.next_run_at ?? null, lastStatus: r?.last_status ?? null, lastError: r?.last_error ?? null };

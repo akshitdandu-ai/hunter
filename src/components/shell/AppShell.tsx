@@ -30,7 +30,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
         {alive === false && (
           <div className="flex items-center gap-2 border-b border-line bg-surface-2 px-4 py-1.5 text-xs text-muted" role="status">
-            <AlertTriangle className="size-3.5 text-warn" /> The background worker is not running, so scheduled collection is <strong className="text-fg">not active</strong>. You can still run sources manually. <Link href="/settings?tab=automation" className="font-medium text-accent underline">Details</Link>
+            <AlertTriangle className="size-3.5 text-warn" /> The background scheduler is not running, so scheduled collection is <strong className="text-fg">not active</strong>. You can still run sources manually. <Link href="/settings?tab=automation" className="font-medium text-accent underline">Details</Link>
           </div>
         )}
         <main className="mx-auto max-w-[1400px] px-4 py-5 md:px-6">{children}</main>
