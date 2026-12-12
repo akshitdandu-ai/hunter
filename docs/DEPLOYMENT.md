@@ -18,6 +18,10 @@ Three pieces: **Postgres** (Supabase or any Postgres), the **web app** (Vercel o
 
 Any other Postgres 14+ with the `pg_trgm` and `pgcrypto` extensions works.
 
+### Using Vercel's Supabase integration (simplest path)
+
+If the Supabase integration is installed on your Vercel team, connect a Supabase database to the project (Vercel → project → Storage → Connect). Vercel then injects `POSTGRES_URL` (pooled) and `POSTGRES_URL_NON_POOLING`; the app accepts either in place of `DATABASE_URL` (precedence: `DATABASE_URL`, then `POSTGRES_URL`, then `POSTGRES_URL_NON_POOLING`) and strips Supabase's non-standard `supa=` URL parameter. On every deploy the `vercel-build` script (`scripts/migrate-build.ts`) applies pending migrations and seeds editable defaults — or does nothing if no database is configured, so a deploy before the database exists still succeeds and the app reports "not configured" instead of crashing. Then set `APP_PASSWORD` and `SESSION_SECRET` yourself in Vercel (keep them out of chat/logs), and redeploy.
+
 ## 2. Web app (Vercel)
 
 1. Import the repository in Vercel (framework: Next.js; the app is at the repo root).
