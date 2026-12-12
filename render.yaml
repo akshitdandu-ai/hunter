@@ -8,6 +8,10 @@ services:
     plan: starter
     autoDeploy: true
     envVars:
+      # Modest pool: Supabase's free pooler allows few connections and the worker runs 2 consumers.
+      - { key: DB_POOL_MAX, value: '5' }
+      - { key: WORKER_CONCURRENCY, value: '2' }
+      - { key: AI_PROVIDER, sync: false }
       - { key: DATABASE_URL, sync: false }
       - { key: ANTHROPIC_API_KEY, sync: false }
       - { key: GEMINI_API_KEY, sync: false }

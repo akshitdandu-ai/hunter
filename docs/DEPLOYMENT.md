@@ -56,7 +56,16 @@ Manual source runs and the `/api/cron/tick` endpoint have `maxDuration = 60`; lo
 
 The worker runs the scheduler tick (every 30 s), the queue consumers (retry with exponential backoff, dead-letter after 4 attempts), and writes a heartbeat so the UI can tell you honestly whether scheduled collection is running. Do **not** run it on serverless.
 
-**Render** — `render.yaml` is included: *New → Blueprint*, then fill the `sync: false` variables (at minimum `DATABASE_URL`, plus whatever AI/email keys you use on the web app, because analysis and the digest run in the worker). The worker applies pending migrations on boot.
+**Render, step by step (about 5 minutes, ~$7/month — Render has no free worker tier):**
+
+1. Open <https://render.com/deploy?repo=https://github.com/akshitdandu-ai/hunter> and sign in to Render. It reads `render.yaml` and proposes one **Background Worker** (`gtm-radar-worker`, Docker, `starter` plan).
+2. Fill **`DATABASE_URL`** with your Supabase **session-pooler / non-pooling** connection string — the same database the web app uses. In Supabase: *Project Settings → Database → Connection string → Session pooler* (host `aws-…pooler.supabase.com`, **port 5432**, user `postgres.<project-ref>`). (Vercel hides the integration's values after creation; Supabase shows them. Do **not** use the direct `db.<ref>.supabase.co` host — it is IPv6-only — and avoid the port-6543 transaction pooler for the worker.) Leave the other variables blank unless you use them; the worker needs its own copy of any AI/email keys because it runs analysis and sends the digest.
+3. Click **Apply / Create**. The first deploy builds the image, applies pending migrations, starts the scheduler tick and queue consumers.
+4. Within ~1 minute the app's top bar should switch from **Scheduler offline** to **Scheduler running** (Settings → Automation shows the heartbeat). If it does not, check the worker's logs on Render — a wrong `DATABASE_URL` is the usual cause and is logged on start.
+
+The Vercel daily cron can stay enabled; it and the worker coordinate safely (compare-and-set schedule claims, `SKIP LOCKED` queue). The container contents were verified from a clean production-only install before this guide was written.
+
+**Render (reference)** — `render.yaml` is included: *New → Blueprint*, then fill the `sync: false` variables (at minimum `DATABASE_URL`, plus whatever AI/email keys you use on the web app, because analysis and the digest run in the worker). The worker applies pending migrations on boot.
 
 **Railway / Fly.io / VM** — build the `Dockerfile` (or `npm ci && npm run worker`) and run it with the same environment. Set `PORT` if the platform requires an HTTP health port; the worker answers `200` there.
 
