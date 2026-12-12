@@ -46,9 +46,9 @@ Manual source runs and the `/api/cron/tick` endpoint have `maxDuration = 60`; lo
 
 ## 3a. Scheduling on Vercel (what this deployment uses)
 
-`vercel.json` registers a Vercel Cron job that calls `GET /api/cron/tick?every=15&budgetMs=50000` every 15 minutes with `Authorization: Bearer $CRON_SECRET` (set `CRON_SECRET` in the project's environment). Each tick runs one scheduler pass and drains due queue jobs for up to ~50 s, and records an interval-aware heartbeat so the app's "Scheduler running" indicator is truthful (it allows 2.5 intervals before reporting the scheduler as offline). Vercel Cron works even though Vercel's deployment protection blocks outside callers. Notes and limits:
+`vercel.json` registers a Vercel Cron job that calls `GET /api/cron/tick?every=1440&budgetMs=50000` once a day at 02:30 UTC (08:00 IST — the digest time) with `Authorization: Bearer $CRON_SECRET` (set `CRON_SECRET` in the project's environment). Each tick runs one scheduler pass and drains due queue jobs for up to ~50 s, and records an interval-aware heartbeat so the app's "Scheduler running" indicator is truthful (it allows 2.5 intervals before reporting the scheduler as offline). Vercel Cron works even though Vercel's deployment protection blocks outside callers. Notes and limits:
 
-- Cron frequency depends on your Vercel plan: Hobby allows once a day only (a more frequent expression makes the deploy fail — change the schedule to `0 */6 * * *` or similar); Pro allows every minute.
+- **Cron frequency depends on your Vercel plan: Hobby allows once a day only** (a more frequent expression makes the whole deploy fail validation — this happened); Pro allows every minute (then use e.g. `*/15 * * * *` with `every=15`). On Hobby, add a more frequent external driver (see 3b) or run the persistent worker.
 - A tick is a serverless function with a time limit (`maxDuration` 60 s). Short jobs (feeds, a handful of ATS boards, scoring, digest) fit; a very long ingestion run can be cut off — its queue job is then recovered and retried. Digest and schedules fire at the first tick after their due time (≤ 15 min late).
 - Prefer the persistent worker below when you can host one; both can coexist safely (the scheduler claims slots with compare-and-set and the queue uses `SKIP LOCKED`).
 

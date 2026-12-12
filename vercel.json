@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "crons": [
-    { "path": "/api/cron/tick?every=15&budgetMs=50000", "schedule": "*/15 * * * *" }
+    { "path": "/api/cron/tick?every=1440&budgetMs=50000", "schedule": "30 2 * * *" }
   ]
 }
