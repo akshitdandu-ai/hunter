@@ -73,7 +73,19 @@ The Vercel daily cron can stay enabled; it and the worker coordinate safely (com
 docker build -t gtm-radar-worker . && docker run --env-file .env.local gtm-radar-worker
 ```
 
-**No worker available?** Enable `.github/workflows/cron-tick.yml` (set repo variable `ENABLE_CRON_TICK=true`, secrets `APP_URL` and `CRON_SECRET`). GitHub then calls `POST /api/cron/tick` every 30 minutes; each call runs one scheduler pass and drains due jobs for ~45 s. This cannot complete long ingestion runs and GitHub's cron is best-effort — treat it as a fallback.
+**No worker available?** Use the GitHub Actions scheduler in §3b.
+
+## 3b. Free scheduler: GitHub Actions
+
+`.github/workflows/cron-tick.yml` calls `GET /api/cron/tick?every=30&budgetMs=50000` every ~20 minutes with `Authorization: Bearer <CRON_SECRET>` (and Vercel's automation-bypass header if the site is behind Vercel Authentication). Each tick runs one scheduler pass and drains due jobs for ~50 s. GitHub cron is best-effort (runs can be delayed by minutes) and a tick is a serverless function, so very long ingestion runs can be cut off and are retried. Add three repository secrets (GitHub → repo → Settings → Secrets and variables → Actions → *New repository secret*):
+
+| Secret | Value |
+|---|---|
+| `APP_URL` | your production URL, no trailing slash (e.g. `https://hunter-mesa-9ae2.vercel.app`) |
+| `CRON_SECRET` | the same value as the `CRON_SECRET` environment variable on the app |
+| `VERCEL_AUTOMATION_BYPASS_SECRET` | needed only while Vercel Authentication protects the URL: Vercel project → Settings → Deployment Protection → *Protection Bypass for Automation* |
+
+Then run the workflow once manually (Actions → *Scheduled tick* → *Run workflow*). A green run prints `HTTP 200` and the tick result; the app's top bar changes to **Scheduler running**. Until the first two secrets exist the workflow skips itself with a notice instead of failing.
 
 ### Schedules (all configurable in Settings → Automation)
 

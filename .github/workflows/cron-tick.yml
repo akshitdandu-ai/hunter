@@ -1,14 +1,33 @@
-# OPTIONAL fallback if you cannot run the persistent worker: GitHub calls your deployed app every 30 minutes and it runs one
-# scheduler pass + drains due jobs for ~45s. The worker is the recommended path (see docs/DEPLOYMENT.md): this one cannot run long ingestion jobs.
-# Enable by setting repository variable ENABLE_CRON_TICK=true and secrets APP_URL + CRON_SECRET.
-name: Cron tick (fallback)
+# Free scheduler for hosts without a persistent worker: GitHub calls your deployed app every ~20 minutes and it runs one scheduler
+# pass + drains due jobs for ~50 s (see docs/DEPLOYMENT.md §3b). GitHub's cron is best-effort (runs can be delayed by minutes).
+# Repository secrets (Settings → Secrets and variables → Actions):
+#   APP_URL                           e.g. https://hunter-mesa-9ae2.vercel.app   (no trailing slash)
+#   CRON_SECRET                       same value as the CRON_SECRET env var on the app
+#   VERCEL_AUTOMATION_BYPASS_SECRET   only if Vercel Authentication protects the URL (Vercel project → Settings → Deployment Protection)
+# Until APP_URL and CRON_SECRET exist this workflow skips itself (and logs why) instead of failing.
+name: Scheduled tick
 on:
-  schedule: [{ cron: '*/30 * * * *' }]
+  schedule: [{ cron: '*/20 * * * *' }]
   workflow_dispatch:
+concurrency: { group: gtm-radar-tick, cancel-in-progress: false }
+permissions: {}
 jobs:
   tick:
-    if: ${{ vars.ENABLE_CRON_TICK == 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      APP_URL: ${{ secrets.APP_URL }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
     steps:
-      - run: |
-          curl --fail-with-body -sS -X POST "${{ secrets.APP_URL }}/api/cron/tick?budgetMs=45000" -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
+      - name: Call /api/cron/tick
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "::notice::APP_URL / CRON_SECRET secrets are not set — skipping. See docs/DEPLOYMENT.md §3b."
+            exit 0
+          fi
+          args=(-sS --max-time 90 -w '\nHTTP %{http_code}\n' -H "Authorization: Bearer $CRON_SECRET")
+          if [ -n "$BYPASS" ]; then args+=(-H "x-vercel-protection-bypass: $BYPASS"); fi
+          out=$(curl "${args[@]}" "${APP_URL%/}/api/cron/tick?every=30&budgetMs=50000") || { echo "::error::request failed"; exit 1; }
+          echo "$out" | tail -c 1000
+          echo "$out" | grep -q '^HTTP 200$' || { echo "::error::tick did not return HTTP 200 (401 = wrong CRON_SECRET; a Vercel login page = missing/wrong bypass secret)"; exit 1; }
